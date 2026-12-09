@@ -1,0 +1,10 @@
+{
+  "template": "jumper",
+  "title": "Дракон и монетки",
+  "background": "#FFE9A8",
+  "goal": 8,
+  "lives": 3,
+  "hero": { "emoji": "🐉", "sprite": null, "size": 1.3, "speed": 1.0 },
+  "collectible": { "emoji": "🪙", "size": 0.8 },
+  "enemy": { "emoji": "🌵", "size": 1.0, "speed": 1.0, "count": 2 }
+}

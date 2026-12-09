@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+gigachat
+python-dotenv
+
+

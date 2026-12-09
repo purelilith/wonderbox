@@ -1,0 +1,10 @@
+{
+  "template": "collector",
+  "title": "Кот и рыбки",
+  "background": "#87CEEB",
+  "goal": 10,
+  "lives": 3,
+  "hero": { "emoji": "🐱", "sprite": null, "size": 1.2, "speed": 1.0 },
+  "collectible": { "emoji": "🐟", "size": 0.8 },
+  "enemy": { "emoji": "👾", "size": 1.0, "speed": 1.0, "count": 3 }
+}

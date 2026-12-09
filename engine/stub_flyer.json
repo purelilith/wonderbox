@@ -1,0 +1,10 @@
+{
+  "template": "flyer",
+  "title": "Пчёлка и цветы",
+  "background": "#CFF1FF",
+  "goal": 8,
+  "lives": 3,
+  "hero": { "emoji": "🐝", "sprite": null, "size": 1.1, "speed": 1.0 },
+  "collectible": { "emoji": "🌸", "size": 0.9 },
+  "enemy": { "emoji": "🐦", "size": 1.0, "speed": 1.0, "count": 3 }
+}

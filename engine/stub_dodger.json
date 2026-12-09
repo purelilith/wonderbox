@@ -1,0 +1,10 @@
+{
+  "template": "dodger",
+  "title": "Ракета и метеориты",
+  "background": "#1B1B3A",
+  "goal": 20,
+  "lives": 3,
+  "hero": { "emoji": "🚀", "sprite": null, "size": 1.2, "speed": 1.2 },
+  "collectible": { "emoji": "⭐", "size": 1.0 },
+  "enemy": { "emoji": "☄️", "size": 1.0, "speed": 1.0, "count": 3 }
+}
