@@ -1,0 +1,111 @@
+"""Проверка содержания: ники, тексты, смайлики, рисунки.
+Правила простые и нужны для демо; список можно расширять."""
+import base64
+import io
+import re
+import unicodedata
+from typing import Optional
+
+from PIL import Image
+
+from schema import GameSpec
+
+# Слова-основы, которые нельзя. \b = "начало слова", чтобы "кровать" не считалась "кровью".
+BAD_PATTERNS = [
+    # насилие и взрослые темы
+    r"\bубий", r"\bубит", r"\bубью", r"\bкров(ь|и\b|ью|ав|оточ|оп)", r"\bсекс", r"\bпорн",
+    r"\bнаркот", r"\bсуицид", r"\bсамоубий", r"\bоруж", r"\bтеррор", r"\bнасил",
+    r"\bрасстрел", r"\bвзрыв", r"\bтруп", r"\bпистолет",
+    # мат
+    r"\bху[йеёя]", r"пизд", r"\bбля", r"\bеб(ан|ат|ал|ну|ли)", r"\bсук(а|и|у)\b",
+    r"\bговн", r"\bдерьм", r"\bмуда[кч]", r"\bпидор", r"\bшлюх", r"\bдроч", r"\bзалуп",
+    # английские
+    r"\bfuck", r"\bshit", r"\bbitch", r"\bporn", r"\bsex\b", r"\bkill\b",
+]
+BAD_RE = [re.compile(p) for p in BAD_PATTERNS]
+
+# Названия мессенджеров и соцсетей: ребёнка могут увести общаться за пределы платформы
+CONTACT_WORDS = [
+    "телеграм", "telegram", "whatsapp", "ватсап", "вотсап", "вацап", "дискорд", "discord",
+    "инстаграм", "instagram", "вконтакте", "snapchat", "тикток", "tiktok",
+]
+
+URL_RE = re.compile(
+    r"(https?://|www\.|\b[\w-]+\.(?:ru|ру|com|net|org|me|io|su|рф|ly|gg|tv|xyz|info|bit|app|dev)\b)",
+    re.I,
+)
+
+# Неподходящие смайлики (по одному символу)
+BAD_EMOJI = set("🔫🔪🗡💣🩸💩🍆🍑🔞🚬🍺🍷🍻💊🖕")
+
+NICK_RE = re.compile(r"^[A-Za-zА-Яа-яЁё0-9_]{3,16}$")
+
+
+def _normalize(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text).lower().replace("ё", "е")
+    # убираем невидимые символы, которыми обходят фильтры
+    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+
+
+def check_text(text: str) -> Optional[str]:
+    """Возвращает причину отказа (дружелюбную) или None, если всё в порядке."""
+    t = _normalize(text)
+    if URL_RE.search(t) or "@" in t:
+        return "Ссылки и контакты нельзя 🙅"
+    if sum(ch.isdigit() for ch in t) >= 7:
+        return "Номера телефонов нельзя 🙅"
+    if any(w in t for w in CONTACT_WORDS):
+        return "Названия мессенджеров нельзя 🙅"
+    if any(r.search(t) for r in BAD_RE):
+        return "Давай придумаем что-нибудь добрее 🙂"
+    return None
+
+
+def check_nickname(nick: str) -> Optional[str]:
+    if not NICK_RE.match(nick):
+        return "Ник: от 3 до 16 букв или цифр, без пробелов"
+    return check_text(nick)
+
+
+def check_emoji(value: str) -> bool:
+    """Смайлик = только не-буквы и не-ASCII. Так в поле не спрячется текст или ссылка."""
+    if not value:
+        return False
+    for ch in value:
+        if ord(ch) < 128 or ch.isalnum() or ch in BAD_EMOJI:
+            return False
+    return True
+
+
+def validate_spec(spec: GameSpec) -> Optional[str]:
+    reason = check_text(spec.title)
+    if reason:
+        return reason
+    for e in (spec.hero.emoji, spec.collectible.emoji, spec.enemy.emoji):
+        if not check_emoji(e):
+            return "Здесь должны быть настоящие смайлики 🙂"
+    return None
+
+
+def sprite_thumb(data_url: str) -> str:
+    """Проверяет, что рисунок это настоящий небольшой PNG, и делает миниатюру 96x96 (base64).
+    Если что-то не так, бросает ValueError."""
+    prefix = "data:image/png;base64,"
+    if not data_url.startswith(prefix):
+        raise ValueError("not a png data url")
+    try:
+        raw = base64.b64decode(data_url[len(prefix):], validate=True)
+        img = Image.open(io.BytesIO(raw))
+        img.verify()                       # файл не повреждён
+        img = Image.open(io.BytesIO(raw))  # verify() портит объект, открываем заново
+        if img.format != "PNG" or img.width > 512 or img.height > 512:
+            raise ValueError("bad image size")
+        thumb = img.convert("RGBA")
+        thumb.thumbnail((96, 96))
+        out = io.BytesIO()
+        thumb.save(out, format="PNG")
+        return base64.b64encode(out.getvalue()).decode()
+    except ValueError:
+        raise
+    except Exception as e:
+        raise ValueError("bad image") from e

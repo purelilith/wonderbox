@@ -7,7 +7,29 @@
     android:padding="24dp"
     android:background="#FFF4C2">
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/profileText"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textSize="22sp" />
+
+        <Button
+            android:id="@+id/feedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="64dp"
+            android:text="🌍 Игры"
+            android:textSize="20sp" />
+    </LinearLayout>
+
     <TextView
+        android:id="@+id/logo"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="🎮"
@@ -17,13 +39,63 @@
         android:id="@+id/promptInput"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
+        android:layout_marginTop="16dp"
         android:hint="Какую игру придумаем?"
         android:textSize="22sp"
         android:minLines="2"
         android:gravity="top"
         android:background="#FFFFFF"
         android:padding="16dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/micButton"
+            android:layout_width="0dp"
+            android:layout_height="80dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="6dp"
+            android:text="🎤"
+            android:textSize="36sp" />
+
+        <Button
+            android:id="@+id/drawButton"
+            android:layout_width="0dp"
+            android:layout_height="80dp"
+            android:layout_weight="1"
+            android:layout_marginStart="6dp"
+            android:text="✏️ Герой"
+            android:textSize="24sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/heroRow"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/heroPreview"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:background="#FFFFFF"
+            android:contentDescription="Нарисованный герой" />
+
+        <Button
+            android:id="@+id/clearHeroButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:text="❌"
+            android:textSize="24sp" />
+    </LinearLayout>
 
     <Button
         android:id="@+id/generateButton"
