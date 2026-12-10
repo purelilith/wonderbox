@@ -38,6 +38,8 @@ class GameActivity : AppCompatActivity() {
 
     private val levels: JSONArray get() = quest.getJSONArray("levels")
     private fun level(): JSONObject = levels.getJSONObject(idx)
+    /** Текст из JSON без «null»: пустое и отсутствующее поле дают "". */
+    private fun str(o: JSONObject, k: String): String = if (o.isNull(k)) "" else o.optString(k, "").takeIf { it != "null" } ?: ""
 
     private val voiceLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -131,17 +133,17 @@ class GameActivity : AppCompatActivity() {
 
     private fun showIntro() {
         val n = levels.length()
-        val head = quest.optString("title", "Квест")
-        val text = listOf(quest.optString("intro"), level().optString("story")).filter { it.isNotBlank() }.joinToString("\n\n")
-        play()
-        story(if (n > 1) "🗺 $head" else head, text) { }
+        val head = str(quest, "title").ifBlank { "Квест" }
+        val text = listOf(str(quest, "intro"), str(level(), "story")).filter { it.isNotBlank() }.joinToString("\n\n")
+        // игра стартует только после того, как ребёнок прочитал сюжет и нажал «Поехали»
+        story(if (n > 1) "🗺 $head" else head, text) { play() }
     }
 
     private fun levelWon() {
         if (idx < levels.length() - 1) {
             idx++
             val n = levels.length()
-            story("🎉 Уровень пройден! Дальше ${idx + 1}/$n", level().optString("story", "Что же будет дальше?")) { play() }
+            story("🎉 Уровень пройден! Дальше ${idx + 1}/$n", str(level(), "story").ifBlank { "Что же будет дальше?" }) { play() }
         } else {
             AlertDialog.Builder(this).setTitle("🏆 Квест пройден!")
                 .setMessage("Ты молодец! Можно сыграть ещё раз или опубликовать свой квест.")

@@ -20,7 +20,8 @@ from pydantic import BaseModel, Field
 import db
 from moderation import check_nickname, check_text, sprite_thumb, validate_quest, validate_spec
 from prompts import DIFFICULTY_HINT, SYSTEM_EDIT_PROMPT, SYSTEM_PROMPT, SYSTEM_QUEST_PROMPT
-from schema import GameSpec, Quest
+from schema import Collectible, Enemy, GameSpec, Hero, Quest
+from themes import theme_for
 
 load_dotenv()
 
@@ -112,6 +113,7 @@ class QuestRequest(BaseModel):
 class QuestResponse(BaseModel):
     game: Quest
     fallback: bool = False
+    blocked: bool = False           # запрос не подходит: игру не открываем, показываем сообщение
     message: Optional[str] = None
 
 
@@ -140,9 +142,11 @@ def fallback_spec(prompt: str) -> GameSpec:
     title = prompt.strip()[:30] or "Моя игра"
     if check_text(title):
         title = "Моя игра"
+    th = theme_for(prompt)
     return GameSpec(
         template=random.choice(["collector", "jumper", "dodger", "flyer"]),
-        title=title,
+        title=title, background=th["bg"],
+        hero=Hero(emoji=th["hero"]), collectible=Collectible(emoji=th["item"]), enemy=Enemy(emoji=th["enemy"]),
     )
 
 
@@ -243,6 +247,37 @@ def fallback_quest(prompt: str, level: str) -> Quest:
     return Quest(title=base.title, intro="Твоё приключение начинается!", levels=levels)
 
 
+def _first_emoji(v, default: str) -> str:
+    v = (v or "").strip() if isinstance(v, str) else ""
+    return v[:2] if v and not v.isascii() else default      # одно эмодзи (с запасом на модификаторы)
+
+
+def coerce_quest(raw: dict) -> dict:
+    """Модель не держит лимиты длины и числа: подрезаем и подправляем, а не выбрасываем весь квест."""
+    def num(v, d, lo, hi):
+        try: return max(lo, min(hi, float(v)))
+        except Exception: return d
+    levels = raw.get("levels") if isinstance(raw.get("levels"), list) else []
+    out = []
+    for i, l in enumerate(levels[:4]):
+        if not isinstance(l, dict):
+            continue
+        hero, item, enemy = (l.get(k) if isinstance(l.get(k), dict) else {} for k in ("hero", "collectible", "enemy"))
+        bg = l.get("background")
+        out.append({
+            "template": l.get("template") if l.get("template") in ("collector", "jumper", "dodger", "flyer") else ["collector", "jumper", "dodger", "flyer"][i % 4],
+            "title": str(l.get("title") or raw.get("title") or "Моя игра")[:40],
+            "story": str(l.get("story") or "")[:140],
+            "background": bg if isinstance(bg, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", bg) else "#87CEEB",
+            "goal": int(num(l.get("goal"), 10, 3, 50)), "lives": int(num(l.get("lives"), 3, 1, 9)),
+            "hero": {"emoji": _first_emoji(hero.get("emoji"), "🐱"), "size": num(hero.get("size"), 1.2, 0.5, 2.5), "speed": num(hero.get("speed"), 1.0, 0.3, 3.0)},
+            "collectible": {"emoji": _first_emoji(item.get("emoji"), "⭐"), "size": num(item.get("size"), 0.8, 0.5, 2.5)},
+            "enemy": {"emoji": _first_emoji(enemy.get("emoji"), "👾"), "size": num(enemy.get("size"), 1.0, 0.5, 2.5),
+                      "speed": num(enemy.get("speed"), 1.0, 0.3, 3.0), "count": int(num(enemy.get("count"), 3, 1, 8))},
+        })
+    return {"title": str(raw.get("title") or "Мой квест")[:40], "intro": str(raw.get("intro") or "")[:180], "levels": out}
+
+
 def ask_quest(prompt: str, difficulty: str) -> Quest:
     last: Optional[Exception] = None
     for attempt in range(2):
@@ -252,22 +287,24 @@ def ask_quest(prompt: str, difficulty: str) -> Quest:
                     Messages(role=MessagesRole.SYSTEM, content=SYSTEM_QUEST_PROMPT),
                     Messages(role=MessagesRole.USER, content=f"{DIFFICULTY_HINT.get(difficulty, '')}\nИдея ребёнка: {prompt}"),
                 ],
-                temperature=0.9 if attempt == 0 else 0.3,   # высокая температура = каждый раз новый сюжет
-                max_tokens=1800,
+                temperature=0.8 if attempt == 0 else 0.3,   # высокая температура = каждый раз новый сюжет
+                max_tokens=2500,
             ))
         try:
-            q = Quest.model_validate(extract_json(reply.choices[0].message.content))
+            q = Quest.model_validate(coerce_quest(extract_json(reply.choices[0].message.content)))
             if len(q.levels) < 2:
                 raise ValueError("мало уровней")
             for i, lvl in enumerate(q.levels):
                 lvl.hero.sprite = None
                 apply_difficulty(lvl, difficulty, i)
+            for lvl in q.levels[1:]:
+                lvl.hero.emoji = q.levels[0].hero.emoji     # герой один на весь квест
             if validate_quest(q):
                 raise ValueError("model produced bad content")
             return q
         except Exception as e:
             last = e
-            print("bad quest answer, attempt", attempt + 1, type(e).__name__)
+            print("bad quest answer, attempt", attempt + 1, type(e).__name__, str(e)[:300].replace("\n", " "))   # причина видна в терминале
     raise last or ValueError("model failed")
 
 
@@ -349,7 +386,7 @@ def generate(req: GenerateRequest, user=Depends(current_user)):
         return GenerateResponse(
             game=fallback_spec(prompt),
             fallback=True,
-            message="Нейросеть задумалась, вот запасная игра. Можно попробовать ещё раз 🔁",
+            message="Не получилось придумать новое, вот запасная игра. Попробуй ещё раз 🔁",
         )
 
 
@@ -358,7 +395,7 @@ def quest(req: QuestRequest, user=Depends(current_user)):
     rate_limit(user["id"], "gen", GEN_LIMIT)
     prompt = req.prompt.strip()
     if prompt and (reason := check_text(prompt)):
-        return QuestResponse(game=fallback_quest("", req.difficulty), fallback=True, message=reason)
+        return QuestResponse(game=fallback_quest("", req.difficulty), fallback=True, blocked=True, message=reason)
     if req.sprite:
         desc = describe_drawing(req.sprite)
         if desc and not check_text(desc):
@@ -370,7 +407,7 @@ def quest(req: QuestRequest, user=Depends(current_user)):
     except Exception as e:
         print("quest failed:", type(e).__name__)
         return QuestResponse(game=fallback_quest(prompt, req.difficulty), fallback=True,
-                             message="Нейросеть задумалась, вот запасной квест. Можно попробовать ещё раз 🔁")
+                             message="Не получилось придумать новое приключение, вот запасное. Попробуй ещё раз 🔁")
 
 
 @app.post("/edit", response_model=GenerateResponse)
@@ -385,7 +422,7 @@ def edit(req: EditRequest, user=Depends(current_user)):
     except Exception as e:
         print("edit failed:", type(e).__name__)
         new, changed = simple_edit(req.game, phrase)
-        message = "Нейросеть не ответила, я поменял сам 🔧" if changed else "Не получилось поменять. Скажи по-другому 🙂"
+        message = "Поменял по-простому 🔧" if changed else "Не получилось поменять. Скажи по-другому 🙂"
         return GenerateResponse(game=new, fallback=True, message=message, changed=changed)
 
 

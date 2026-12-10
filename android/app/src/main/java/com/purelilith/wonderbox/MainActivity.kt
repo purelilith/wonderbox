@@ -55,14 +55,17 @@ class MainActivity : AppCompatActivity() {
 
     private var heroSprite: String? = null
     private var lastMessage: String? = null
+    private var lastBlocked = false
+    private var loadingDialog: androidx.appcompat.app.AlertDialog? = null
+    private var loadingText: TextView? = null
     private var difficulty = "normal"                       // easy | normal | hard
     private val picked = mutableMapOf<String, String>()     // выбранные подсказки: тема / герой / цель
 
     private val handler = Handler(Looper.getMainLooper())
     private val steps = listOf(
-        "🧠 Придумываю героя...",
+        "🧙 Волшебник придумывает приключение...",
         "🎨 Раскрашиваю мир...",
-        "👾 Расставляю врагов...",
+        "👾 Выбираю, кто будет мешать...",
         "✨ Почти готово..."
     )
     private var stepIndex = 0
@@ -70,6 +73,7 @@ class MainActivity : AppCompatActivity() {
     private val stepRunnable = object : Runnable {
         override fun run() {
             statusText.text = steps[stepIndex % steps.size]
+            loadingText?.text = steps[stepIndex % steps.size]
             stepIndex++
             handler.postDelayed(this, 2000)
         }
@@ -261,9 +265,15 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 setLoading(false)
                 if (isFallback) {
-                    Toast.makeText(this, "Сервер недоступен, запущен шаблон", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Нет связи 📡 Вот игра на запас", Toast.LENGTH_SHORT).show()
                 }
                 lastMessage?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show(); lastMessage = null }
+                if (lastBlocked) {                       // неподходящая просьба: игру не открываем
+                    lastBlocked = false
+                    promptInput.setText("")
+                    return@runOnUiThread
+                }
+                clearForm()
                 openGame(finalJson)
             }
         }.start()
@@ -282,6 +292,7 @@ class MainActivity : AppCompatActivity() {
         if (!r.ok) throw RuntimeException(r.error())
         val j = JSONObject(r.body)
         lastMessage = j.optString("message").ifBlank { null }
+        lastBlocked = j.optBoolean("blocked", false)
         return j.getJSONObject("game").toString()
     }
 
@@ -298,95 +309,78 @@ class MainActivity : AppCompatActivity() {
         micButton.isEnabled = !on
         drawButton.isEnabled = !on
         drawDockButton.isEnabled = !on
-        progress.visibility = if (on) View.VISIBLE else View.GONE
-        statusText.visibility = if (on) View.VISIBLE else View.GONE
         handler.removeCallbacks(stepRunnable)
         if (on) {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER; setPadding(60, 60, 60, 60)
+            }
+            val t = TextView(this).apply { textSize = 20f; gravity = android.view.Gravity.CENTER; text = steps[0]; setPadding(0, 30, 0, 0) }
+            box.addView(ProgressBar(this)); box.addView(t)
+            loadingText = t
+            loadingDialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(box).setCancelable(false).show()
             stepIndex = 0
             handler.post(stepRunnable)
+        } else {
+            loadingDialog?.dismiss(); loadingDialog = null; loadingText = null
         }
     }
 
-    // ---------- подсказки + свободный ввод (ФТ-1, ФТ-4) ----------
+    /** После успешного создания поле, подсказки и рисунок очищаются: следующая идея с чистого листа. */
+    private fun clearForm() {
+        promptInput.setText("")
+        picked.clear()
+        heroSprite = null
+        showHeroPreview()
+        refreshHints?.invoke()
+    }
+
+    // ---------- одна ненавязчивая строка подсказок (ФТ-1, ФТ-4); писать своё можно всегда ----------
     private val hintThemes = listOf("🚀 космос", "🌊 море", "🪄 магия", "🦖 динозавры", "🍕 еда", "🏰 замок")
-    private val hintHeroes = listOf("🤖 робот", "🐱 кот", "🐉 дракон", "🧜 русалка", "🦸 супергерой")
-    private val hintGoals = listOf("найти сокровище", "спасти друга", "убежать от врагов", "подготовить экспедицию")
-
-    private fun chip(label: String, selected: () -> Boolean, onClick: (TextView) -> Unit): TextView =
-        TextView(this).apply {
-            text = label; textSize = 16f
-            setPadding(28, 14, 28, 14)
-            fun paint() {
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = 60f
-                    setColor(if (selected()) Color.parseColor("#FFD54F") else Color.parseColor("#FFFFFF"))
-                    setStroke(3, Color.parseColor("#BDBDBD"))
-                }
-                setTextColor(Color.parseColor("#333333"))
-            }
-            paint()
-            setOnClickListener { onClick(this); paint() }
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(6, 6, 6, 6) }
-        }
-
-    private fun fillPrompt() {
-        promptInput.setText(listOf("theme", "hero", "goal").mapNotNull { picked[it] }.joinToString(", ") {
-            it.substringAfter(' ', it)   // убираем эмодзи-префикс
-        })
-    }
-
-    /** Ряд кнопок-подсказок. Один выбор на ряд; повторное нажатие снимает выбор. Текст можно дописать руками. */
-    private fun row(key: String, items: List<String>): View {
-        val box = LinearLayout(this)
-        val chips = items.map { label -> chip(label, { picked[key] == label }) { } }
-        fun repaint() = chips.forEach { x ->
-            x.background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = 60f
-                setColor(if (picked[key] == x.text.toString()) Color.parseColor("#FFD54F") else Color.WHITE)
-                setStroke(3, Color.parseColor("#BDBDBD"))
-            }
-        }
-        chips.forEach { c ->
-            c.setOnClickListener {
-                val label = c.text.toString()
-                if (picked[key] == label) picked.remove(key) else picked[key] = label
-                fillPrompt(); repaint()
-            }
-            box.addView(c)
-        }
-        return android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(box) }
-    }
+    private var refreshHints: (() -> Unit)? = null
 
     private fun buildHints() {
         val parent = promptCapsule.parent as? android.view.ViewGroup ?: return
-        val hints = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        hints.addView(row("theme", hintThemes))
-        hints.addView(row("hero", hintHeroes))
-        hints.addView(row("goal", hintGoals))
-
-        // уровни сложности
-        val levels = listOf("🐢 легко" to "easy", "🙂 средне" to "normal", "🚀 сложно" to "hard")
-        val diffRow = LinearLayout(this)
-        val diffChips = mutableListOf<Pair<TextView, String>>()
-        fun repaint() = diffChips.forEach { (t, k) -> t.background = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = 60f; setColor(if (difficulty == k) Color.parseColor("#81C784") else Color.WHITE)
-            setStroke(3, Color.parseColor("#BDBDBD")) } }
-        levels.forEach { (label, key) ->
-            val t = chip(label, { difficulty == key }) { difficulty = key }
-            t.setOnClickListener { difficulty = key; repaint() }
-            diffChips += t to key; diffRow.addView(t)
+        val row = LinearLayout(this).apply { setPadding(0, 8, 0, 8) }
+        val chips = mutableListOf<TextView>()
+        fun look(t: TextView, on: Boolean) {
+            t.background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 60f
+                setColor(if (on) Color.parseColor("#FFD54F") else Color.parseColor("#26FFFFFF"))
+            }
+            t.setTextColor(if (on) Color.parseColor("#333333") else Color.parseColor("#E0F2EE"))
         }
-        repaint()
-        // «Удиви меня»: случайные тема+герой+цель, ИИ сам придумывает повороты
-        val surprise = chip("🎲 Удиви меня!", { false }) { }
+        fun mk(label: String): TextView = TextView(this).apply {
+            text = label; textSize = 14f; setPadding(26, 10, 26, 10)
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(5, 0, 5, 0) }
+        }
+        hintThemes.forEach { label ->
+            val c = mk(label); chips += c; row.addView(c)
+            c.setOnClickListener {
+                if (picked["theme"] == label) { picked.remove("theme"); promptInput.setText("") }
+                else { picked["theme"] = label; promptInput.setText(label.substringAfter(' ')) }
+                refreshHints?.invoke()
+            }
+        }
+        // сложность: одна кнопка, по нажатию 🐢 → 🙂 → 🚀
+        val levels = listOf("🐢" to "easy", "🙂" to "normal", "🚀" to "hard")
+        val diff = mk("").also { row.addView(it) }
+        fun diffLabel() { diff.text = levels.first { it.second == difficulty }.first + " сложность"; look(diff, false) }
+        diff.setOnClickListener { difficulty = levels[(levels.indexOfFirst { it.second == difficulty } + 1) % 3].second; diffLabel() }
+        val surprise = mk("🎲 Удиви меня").also { row.addView(it); look(it, false) }
         surprise.setOnClickListener {
-            picked["theme"] = hintThemes.random(); picked["hero"] = hintHeroes.random(); picked["goal"] = hintGoals.random()
-            fillPrompt(); generate(promptInput.text.toString())
+            picked["theme"] = hintThemes.random(); fillTheme(); generate(promptInput.text.toString())
         }
-        diffRow.addView(surprise)
-        hints.addView(android.widget.HorizontalScrollView(this).apply { addView(diffRow) })
-        parent.addView(hints, parent.indexOfChild(promptCapsule) + 1)
+        refreshHints = { chips.forEach { look(it, picked["theme"] == it.text.toString()) }; diffLabel() }
+        refreshHints?.invoke()
+        val scroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }
+        parent.addView(scroll, parent.indexOfChild(promptCapsule) + 1)
+        // при открытии клавиатуры прокручиваем экран, чтобы поле ввода было видно
+        promptInput.setOnFocusChangeListener { _, f ->
+            if (f) promptInput.postDelayed({ findViewById<android.widget.ScrollView>(R.id.mainScroll)?.smoothScrollTo(0, promptCapsule.top) }, 300)
+        }
     }
+
+    private fun fillTheme() { promptInput.setText(picked["theme"]?.substringAfter(' ') ?: "") }
 
     private fun openGame(gameJson: String) {
         startActivity(Intent(this, GameActivity::class.java).putExtra("game_json", gameJson))
