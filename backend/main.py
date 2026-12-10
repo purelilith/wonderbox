@@ -18,9 +18,9 @@ from PIL import Image
 from pydantic import BaseModel, Field
 
 import db
-from moderation import check_nickname, check_text, sprite_thumb, validate_spec
-from prompts import SYSTEM_EDIT_PROMPT, SYSTEM_PROMPT
-from schema import GameSpec
+from moderation import check_nickname, check_text, sprite_thumb, validate_quest, validate_spec
+from prompts import DIFFICULTY_HINT, SYSTEM_EDIT_PROMPT, SYSTEM_PROMPT, SYSTEM_QUEST_PROMPT
+from schema import GameSpec, Quest
 
 load_dotenv()
 
@@ -103,6 +103,18 @@ class GenerateRequest(BaseModel):
     sprite: Optional[str] = Field(None, max_length=300_000)  # рисунок героя (PNG data URL)
 
 
+class QuestRequest(BaseModel):
+    prompt: str = Field("", max_length=200)
+    difficulty: str = Field("normal", pattern="^(easy|normal|hard)$")
+    sprite: Optional[str] = Field(None, max_length=300_000)
+
+
+class QuestResponse(BaseModel):
+    game: Quest
+    fallback: bool = False
+    message: Optional[str] = None
+
+
 class EditRequest(BaseModel):
     game: GameSpec
     phrase: str = Field(..., max_length=200)
@@ -180,6 +192,7 @@ def ask_edit(spec: GameSpec, phrase: str) -> GameSpec:
     clean.hero.sprite = None  # рисунок модели не отправляем: он тяжёлый и ей не нужен
     new = _ask_spec(SYSTEM_EDIT_PROMPT, f"Текущая игра:\n{clean.model_dump_json()}\n\nПросьба ребёнка: {phrase}")
     new.hero.sprite = sprite  # возвращаем рисунок на место
+    new.story = new.story or spec.story   # сюжет уровня не теряем
     return new
 
 
@@ -200,6 +213,62 @@ def simple_edit(spec: GameSpec, phrase: str):
     else:
         return spec, False
     return s, True
+
+
+# ---------- квест из нескольких игр ----------
+DIFFICULTY = {  # (множитель цели, жизни, поправка числа врагов, множитель скорости врагов): задаёт сервер, а не модель
+    "easy": (0.7, 5, -1, 0.75),
+    "normal": (1.0, 3, 0, 1.0),
+    "hard": (1.4, 2, 2, 1.3),
+}
+
+
+def apply_difficulty(spec: GameSpec, level: str, index: int) -> GameSpec:
+    k_goal, lives, d_count, k_speed = DIFFICULTY.get(level, DIFFICULTY["normal"])
+    step = 1 + 0.15 * index                      # каждый следующий уровень чуть труднее
+    spec.goal = max(3, min(50, round(spec.goal * k_goal * step)))
+    spec.lives = lives
+    spec.enemy.count = max(1, min(8, spec.enemy.count + d_count + (1 if index > 0 else 0)))
+    spec.enemy.speed = round(max(0.3, min(3.0, spec.enemy.speed * k_speed * step)), 2)
+    return spec
+
+
+def fallback_quest(prompt: str, level: str) -> Quest:
+    base = fallback_spec(prompt)
+    kinds = ["collector", "jumper", "dodger", "flyer"]
+    random.shuffle(kinds)
+    stories = ["Начало пути: собери всё нужное!", "Дорога сложнее: не поддавайся врагам!", "Финал! Ещё чуть-чуть до победы!"]
+    levels = [apply_difficulty(base.model_copy(update={"template": kinds[i], "story": stories[i]}, deep=True), level, i)
+              for i in range(3)]
+    return Quest(title=base.title, intro="Твоё приключение начинается!", levels=levels)
+
+
+def ask_quest(prompt: str, difficulty: str) -> Quest:
+    last: Optional[Exception] = None
+    for attempt in range(2):
+        with _client(MODEL, 30.0) as giga:
+            reply = giga.chat(Chat(
+                messages=[
+                    Messages(role=MessagesRole.SYSTEM, content=SYSTEM_QUEST_PROMPT),
+                    Messages(role=MessagesRole.USER, content=f"{DIFFICULTY_HINT.get(difficulty, '')}\nИдея ребёнка: {prompt}"),
+                ],
+                temperature=0.9 if attempt == 0 else 0.3,   # высокая температура = каждый раз новый сюжет
+                max_tokens=1800,
+            ))
+        try:
+            q = Quest.model_validate(extract_json(reply.choices[0].message.content))
+            if len(q.levels) < 2:
+                raise ValueError("мало уровней")
+            for i, lvl in enumerate(q.levels):
+                lvl.hero.sprite = None
+                apply_difficulty(lvl, difficulty, i)
+            if validate_quest(q):
+                raise ValueError("model produced bad content")
+            return q
+        except Exception as e:
+            last = e
+            print("bad quest answer, attempt", attempt + 1, type(e).__name__)
+    raise last or ValueError("model failed")
 
 
 def describe_drawing(data_url: str) -> Optional[str]:
@@ -284,6 +353,26 @@ def generate(req: GenerateRequest, user=Depends(current_user)):
         )
 
 
+@app.post("/quest", response_model=QuestResponse)
+def quest(req: QuestRequest, user=Depends(current_user)):
+    rate_limit(user["id"], "gen", GEN_LIMIT)
+    prompt = req.prompt.strip()
+    if prompt and (reason := check_text(prompt)):
+        return QuestResponse(game=fallback_quest("", req.difficulty), fallback=True, message=reason)
+    if req.sprite:
+        desc = describe_drawing(req.sprite)
+        if desc and not check_text(desc):
+            prompt = f"{prompt}. Герой: {desc}" if prompt else f"Приключение героя: {desc}"
+    if not prompt:
+        prompt = "удиви меня: придумай необычное приключение"   # кнопка «Удиви меня»
+    try:
+        return QuestResponse(game=ask_quest(prompt, req.difficulty))
+    except Exception as e:
+        print("quest failed:", type(e).__name__)
+        return QuestResponse(game=fallback_quest(prompt, req.difficulty), fallback=True,
+                             message="Нейросеть задумалась, вот запасной квест. Можно попробовать ещё раз 🔁")
+
+
 @app.post("/edit", response_model=GenerateResponse)
 def edit(req: EditRequest, user=Depends(current_user)):
     rate_limit(user["id"], "gen", GEN_LIMIT)
@@ -301,25 +390,29 @@ def edit(req: EditRequest, user=Depends(current_user)):
 
 
 class PublishRequest(BaseModel):
-    game: GameSpec
+    game: Optional[GameSpec] = None
+    quest: Optional[Quest] = None
 
 
 @app.post("/games")
 def publish(req: PublishRequest, user=Depends(current_user)):
     rate_limit(user["id"], "publish", PUBLISH_LIMIT)
-    reason = validate_spec(req.game)
+    q = req.quest or (Quest(title=req.game.title, levels=[req.game]) if req.game else None)
+    if q is None:
+        raise HTTPException(400, "Нечего публиковать")
+    reason = validate_quest(q)
     if reason:
         raise HTTPException(400, reason)
+    first = q.levels[0]
     thumb = None
-    if req.game.hero.sprite:
+    if first.hero.sprite:
         try:
-            thumb = sprite_thumb(req.game.hero.sprite)
+            thumb = sprite_thumb(first.hero.sprite)
         except ValueError:
             raise HTTPException(400, "Рисунок героя не подходит 🖍")
-    game_id = db.add_game(
-        user["id"], req.game.title, req.game.template, req.game.hero.emoji,
-        req.game.model_dump_json(), thumb,
-    )
+    for lvl in q.levels[1:]:   # рисунок героя один на весь квест
+        lvl.hero.sprite = first.hero.sprite
+    game_id = db.add_game(user["id"], q.title, first.template, first.hero.emoji, q.model_dump_json(), thumb)
     return {"id": game_id}
 
 
@@ -346,5 +439,10 @@ def get_game(game_id: int, user=Depends(current_user)):
     return {
         "id": row["id"], "title": row["title"],
         "author": row["nickname"], "avatar": row["avatar"],
-        "game": json.loads(row["spec"]),
+        "game": _as_quest(json.loads(row["spec"])),   # ключ "game" держит квест (старая игра = квест из 1 уровня)
     }
+
+def _as_quest(spec: dict) -> dict:
+    if "levels" in spec:
+        return spec
+    return {"title": spec.get("title", "Игра"), "intro": "", "levels": [spec]}

@@ -27,7 +27,6 @@ import java.net.URL
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val BASE_URL = "http://192.168.138.216:8000"
     }
 
     private lateinit var rootLayout: View
@@ -55,6 +54,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var themeRow: LinearLayout
 
     private var heroSprite: String? = null
+    private var lastMessage: String? = null
+    private var difficulty = "normal"                       // easy | normal | hard
+    private val picked = mutableMapOf<String, String>()     // выбранные подсказки: тема / герой / цель
 
     private val handler = Handler(Looper.getMainLooper())
     private val steps = listOf(
@@ -174,6 +176,7 @@ class MainActivity : AppCompatActivity() {
 
         buildThemeSwitcher()
         applyTheme()
+        buildHints()
     }
 
     override fun onResume() {
@@ -260,34 +263,34 @@ class MainActivity : AppCompatActivity() {
                 if (isFallback) {
                     Toast.makeText(this, "Сервер недоступен, запущен шаблон", Toast.LENGTH_SHORT).show()
                 }
+                lastMessage?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show(); lastMessage = null }
                 openGame(finalJson)
             }
         }.start()
     }
 
+    /** Квест из 3 мини-игр от сервера (с токеном). Сбой -> исключение -> запасной шаблон. */
     private fun requestGame(prompt: String): String {
-        val conn = URL("$BASE_URL/generate").openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-        conn.connectTimeout = 5000
-        conn.readTimeout = 40000
-        conn.doOutput = true
-
-        val body = JSONObject().put("prompt", prompt)
+        val body = JSONObject().put("prompt", prompt).put("difficulty", difficulty)
         heroSprite?.let { body.put("sprite", it) }
-        conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-
-        if (conn.responseCode != 200) throw RuntimeException("HTTP ${conn.responseCode}")
-        val text = conn.inputStream.bufferedReader().use { it.readText() }
-        return JSONObject(text).getJSONObject("game").toString()
+        val r = Api.call(this, "POST", "/quest", body, 60000)
+        if (r.code == 401) {
+            Session.logout(this)
+            runOnUiThread { startActivity(Intent(this, LoginActivity::class.java)); finish() }
+            throw RuntimeException("auth")
+        }
+        if (!r.ok) throw RuntimeException(r.error())
+        val j = JSONObject(r.body)
+        lastMessage = j.optString("message").ifBlank { null }
+        return j.getJSONObject("game").toString()
     }
 
     private fun withSprite(gameJson: String): String {
         val sprite = heroSprite ?: return gameJson
-        val game = JSONObject(gameJson)
-        val hero = game.optJSONObject("hero") ?: JSONObject().also { game.put("hero", it) }
-        hero.put("sprite", sprite)
-        return game.toString()
+        val root = JSONObject(gameJson)
+        val targets = root.optJSONArray("levels")?.let { arr -> (0 until arr.length()).map { arr.getJSONObject(it) } } ?: listOf(root)
+        for (g in targets) (g.optJSONObject("hero") ?: JSONObject().also { g.put("hero", it) }).put("sprite", sprite)
+        return root.toString()
     }
 
     private fun setLoading(on: Boolean) {
@@ -302,6 +305,87 @@ class MainActivity : AppCompatActivity() {
             stepIndex = 0
             handler.post(stepRunnable)
         }
+    }
+
+    // ---------- подсказки + свободный ввод (ФТ-1, ФТ-4) ----------
+    private val hintThemes = listOf("🚀 космос", "🌊 море", "🪄 магия", "🦖 динозавры", "🍕 еда", "🏰 замок")
+    private val hintHeroes = listOf("🤖 робот", "🐱 кот", "🐉 дракон", "🧜 русалка", "🦸 супергерой")
+    private val hintGoals = listOf("найти сокровище", "спасти друга", "убежать от врагов", "подготовить экспедицию")
+
+    private fun chip(label: String, selected: () -> Boolean, onClick: (TextView) -> Unit): TextView =
+        TextView(this).apply {
+            text = label; textSize = 16f
+            setPadding(28, 14, 28, 14)
+            fun paint() {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 60f
+                    setColor(if (selected()) Color.parseColor("#FFD54F") else Color.parseColor("#FFFFFF"))
+                    setStroke(3, Color.parseColor("#BDBDBD"))
+                }
+                setTextColor(Color.parseColor("#333333"))
+            }
+            paint()
+            setOnClickListener { onClick(this); paint() }
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(6, 6, 6, 6) }
+        }
+
+    private fun fillPrompt() {
+        promptInput.setText(listOf("theme", "hero", "goal").mapNotNull { picked[it] }.joinToString(", ") {
+            it.substringAfter(' ', it)   // убираем эмодзи-префикс
+        })
+    }
+
+    /** Ряд кнопок-подсказок. Один выбор на ряд; повторное нажатие снимает выбор. Текст можно дописать руками. */
+    private fun row(key: String, items: List<String>): View {
+        val box = LinearLayout(this)
+        val chips = items.map { label -> chip(label, { picked[key] == label }) { } }
+        fun repaint() = chips.forEach { x ->
+            x.background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 60f
+                setColor(if (picked[key] == x.text.toString()) Color.parseColor("#FFD54F") else Color.WHITE)
+                setStroke(3, Color.parseColor("#BDBDBD"))
+            }
+        }
+        chips.forEach { c ->
+            c.setOnClickListener {
+                val label = c.text.toString()
+                if (picked[key] == label) picked.remove(key) else picked[key] = label
+                fillPrompt(); repaint()
+            }
+            box.addView(c)
+        }
+        return android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(box) }
+    }
+
+    private fun buildHints() {
+        val parent = promptCapsule.parent as? android.view.ViewGroup ?: return
+        val hints = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        hints.addView(row("theme", hintThemes))
+        hints.addView(row("hero", hintHeroes))
+        hints.addView(row("goal", hintGoals))
+
+        // уровни сложности
+        val levels = listOf("🐢 легко" to "easy", "🙂 средне" to "normal", "🚀 сложно" to "hard")
+        val diffRow = LinearLayout(this)
+        val diffChips = mutableListOf<Pair<TextView, String>>()
+        fun repaint() = diffChips.forEach { (t, k) -> t.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 60f; setColor(if (difficulty == k) Color.parseColor("#81C784") else Color.WHITE)
+            setStroke(3, Color.parseColor("#BDBDBD")) } }
+        levels.forEach { (label, key) ->
+            val t = chip(label, { difficulty == key }) { difficulty = key }
+            t.setOnClickListener { difficulty = key; repaint() }
+            diffChips += t to key; diffRow.addView(t)
+        }
+        repaint()
+        // «Удиви меня»: случайные тема+герой+цель, ИИ сам придумывает повороты
+        val surprise = chip("🎲 Удиви меня!", { false }) { }
+        surprise.setOnClickListener {
+            picked["theme"] = hintThemes.random(); picked["hero"] = hintHeroes.random(); picked["goal"] = hintGoals.random()
+            fillPrompt(); generate(promptInput.text.toString())
+        }
+        diffRow.addView(surprise)
+        hints.addView(android.widget.HorizontalScrollView(this).apply { addView(diffRow) })
+        parent.addView(hints, parent.indexOfChild(promptCapsule) + 1)
     }
 
     private fun openGame(gameJson: String) {

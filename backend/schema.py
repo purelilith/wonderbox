@@ -39,3 +39,11 @@ class GameSpec(BaseModel):
     hero: Hero = Hero()
     collectible: Collectible = Collectible()
     enemy: Enemy = Enemy()
+    story: str = Field("", max_length=140)   # сюжетная задача уровня, показывается перед стартом
+
+
+class Quest(BaseModel):
+    """Цепочка из 2-4 мини-игр: прошёл одну — открылась следующая."""
+    title: str = Field("Мой квест", max_length=40)
+    intro: str = Field("", max_length=180)
+    levels: list[GameSpec] = Field(min_length=1, max_length=4)

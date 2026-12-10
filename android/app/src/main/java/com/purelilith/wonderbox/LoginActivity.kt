@@ -140,7 +140,7 @@ class LoginActivity : AppCompatActivity() {
                 goButton.isEnabled = true
                 when {
                     // Сервер недоступен: пускаем в приложение, ник сохранится на телефоне
-                    result == null -> enterApp("offline", nick)
+                    result == null -> showError("Нет связи с сервером 📡 Попроси взрослого проверить Wi-Fi")
                     !result.ok -> showError(result.error())
                     else -> {
                         val j = JSONObject(result.body)

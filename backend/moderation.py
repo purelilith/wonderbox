@@ -8,7 +8,7 @@ from typing import Optional
 
 from PIL import Image
 
-from schema import GameSpec
+from schema import GameSpec, Quest
 
 # Слова-основы, которые нельзя. \b = "начало слова", чтобы "кровать" не считалась "кровью".
 BAD_PATTERNS = [
@@ -78,7 +78,7 @@ def check_emoji(value: str) -> bool:
 
 
 def validate_spec(spec: GameSpec) -> Optional[str]:
-    reason = check_text(spec.title)
+    reason = check_text(spec.title) or (check_text(spec.story) if spec.story else None)
     if reason:
         return reason
     for e in (spec.hero.emoji, spec.collectible.emoji, spec.enemy.emoji):
@@ -109,3 +109,13 @@ def sprite_thumb(data_url: str) -> str:
         raise
     except Exception as e:
         raise ValueError("bad image") from e
+
+def validate_quest(q: Quest) -> Optional[str]:
+    """Название, вступление и каждый уровень (сюжет, эмодзи) проходят те же правила."""
+    for text in (q.title, q.intro):
+        if text and (r := check_text(text)):
+            return r
+    for lvl in q.levels:
+        if r := validate_spec(lvl):
+            return r
+    return None

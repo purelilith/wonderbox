@@ -11,7 +11,7 @@ import java.net.URL
 /** Все обращения к серверу идут через эту одну функцию. */
 object Api {
     // Адрес по умолчанию. На демо его можно поменять в приложении: нажать и держать 🎮.
-    const val DEFAULT_URL = "http://192.168.138.216:8000"
+    val DEFAULT_URL: String = BuildConfig.SERVER_URL   // из local.properties, ребёнок ничего не вводит
 
     class Result(val code: Int, val body: String) {
         val ok: Boolean get() = code in 200..299

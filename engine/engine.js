@@ -69,7 +69,10 @@
     };
   }
 
-  function finish(won) { g.over = true; g.won = won; g.overAt = performance.now(); }
+  function finish(won) {
+    g.over = true; g.won = won; g.overAt = performance.now();
+    try { if (window.Android && window.Android.onEnd) window.Android.onEnd(!!won); } catch (e) {}   // сообщаем приложению: уровень пройден?
+  }
 
   // ---------- 3. Появление предметов и врагов ----------
   function spawn(dt) {
