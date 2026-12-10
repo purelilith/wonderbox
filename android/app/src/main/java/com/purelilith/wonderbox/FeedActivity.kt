@@ -34,7 +34,17 @@ class FeedActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_feed)
 
+        val theme = AppTheme.current(this)
+        val density = resources.displayMetrics.density
+
+        findViewById<View>(R.id.feedRoot).setBackgroundColor(theme.bgScreen)
+        AppTheme.styleLabel(findViewById(R.id.feedTitle), theme)
+        val refreshBtn = findViewById<Button>(R.id.refreshButton)
+        AppTheme.styleSecondaryButton(refreshBtn, theme, density)
+
         statusText = findViewById(R.id.statusText)
+        AppTheme.styleLabel(statusText, theme, secondary = true)
+
         val list = findViewById<ListView>(R.id.gamesList)
 
         adapter = object : BaseAdapter() {
@@ -44,12 +54,20 @@ class FeedActivity : AppCompatActivity() {
 
             override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
                 val v = convertView ?: layoutInflater.inflate(R.layout.item_game, parent, false)
+                val currentTheme = AppTheme.current(this@FeedActivity)
+                val d = resources.displayMetrics.density
+
+                AppTheme.styleCard(v, currentTheme, d)
+                val titleTv = v.findViewById<TextView>(R.id.gameTitle)
+                val authorTv = v.findViewById<TextView>(R.id.gameAuthor)
+                AppTheme.styleLabel(titleTv, currentTheme)
+                AppTheme.styleLabel(authorTv, currentTheme, secondary = true)
+
                 val item = items[position]
                 val heroEmoji = v.findViewById<TextView>(R.id.heroEmoji)
                 val heroImage = v.findViewById<ImageView>(R.id.heroImage)
 
                 if (item.thumb != null) {
-                    // Нарисованный герой: показываем миниатюру
                     val bytes = Base64.decode(item.thumb, Base64.DEFAULT)
                     heroImage.setImageBitmap(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
                     heroImage.visibility = View.VISIBLE
@@ -59,15 +77,15 @@ class FeedActivity : AppCompatActivity() {
                     heroEmoji.visibility = View.VISIBLE
                     heroImage.visibility = View.GONE
                 }
-                v.findViewById<TextView>(R.id.gameTitle).text = item.title
-                v.findViewById<TextView>(R.id.gameAuthor).text = "${item.avatar} ${item.author}"
+                titleTv.text = item.title
+                authorTv.text = "${item.avatar} ${item.author}"
                 return v
             }
         }
         list.adapter = adapter
         list.setOnItemClickListener { _, _, position, _ -> openGame(items[position].id) }
 
-        findViewById<Button>(R.id.refreshButton).setOnClickListener { load() }
+        refreshBtn.setOnClickListener { load() }
         load()
     }
 
@@ -114,7 +132,6 @@ class FeedActivity : AppCompatActivity() {
         }.start()
     }
 
-    // Скачиваем игру целиком (в ленте только краткие данные) и открываем
     private fun openGame(id: Int) {
         Toast.makeText(this, "⏳", Toast.LENGTH_SHORT).show()
         Thread {
@@ -131,7 +148,7 @@ class FeedActivity : AppCompatActivity() {
                     startActivity(
                         Intent(this, GameActivity::class.java)
                             .putExtra("game_json", gameJson)
-                            .putExtra("editable", false)   // чужая игра: сначала только играть
+                            .putExtra("editable", false)
                     )
                 } else {
                     Toast.makeText(this, message, Toast.LENGTH_LONG).show()

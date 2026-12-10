@@ -18,22 +18,36 @@ class DrawActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_draw)
 
+        val theme = AppTheme.current(this)
+        val density = resources.displayMetrics.density
+
+        findViewById<View>(R.id.drawRoot).setBackgroundColor(theme.bgScreen)
+        AppTheme.styleLabel(findViewById(R.id.drawTitle), theme)
+
         drawView = findViewById(R.id.drawView)
+        drawView.background = AppTheme.shape(theme.bgCard, theme.accent, 2f, 18f, density)
+
+        val undoBtn = findViewById<Button>(R.id.undoButton)
+        val clearBtn = findViewById<Button>(R.id.clearButton)
+        val doneBtn = findViewById<Button>(R.id.doneButton)
+        AppTheme.styleSecondaryButton(undoBtn, theme, density)
+        AppTheme.styleSecondaryButton(clearBtn, theme, density)
+        AppTheme.stylePrimaryButton(doneBtn, theme, density)
+
         buildPalette(findViewById(R.id.paletteRow))
 
-        findViewById<Button>(R.id.undoButton).setOnClickListener { drawView.undo() }
-        findViewById<Button>(R.id.clearButton).setOnClickListener { drawView.clear() }
-        findViewById<Button>(R.id.doneButton).setOnClickListener { finishDrawing() }
+        undoBtn.setOnClickListener { drawView.undo() }
+        clearBtn.setOnClickListener { drawView.clear() }
+        doneBtn.setOnClickListener { finishDrawing() }
     }
 
-    // Цветные кружки создаём кодом, чтобы не писать 8 одинаковых кусков XML
     private fun buildPalette(row: LinearLayout) {
         val density = resources.displayMetrics.density
         val sizePx = (48 * density).toInt()
         val marginPx = (6 * density).toInt()
         val colors = listOf(
-            "#222222", "#E53935", "#FB8C00", "#FDD835",
-            "#43A047", "#1E88E5", "#8E24AA", "#6D4C41"
+            "#FFFFFF", "#E53935", "#FB8C00", "#FDD835",
+            "#43A047", "#4FC3F7", "#BA68C8", "#A1887F"
         )
         for (hex in colors) {
             val dot = View(this)
@@ -43,7 +57,7 @@ class DrawActivity : AppCompatActivity() {
             dot.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.parseColor(hex))
-                setStroke((3 * density).toInt(), Color.WHITE)
+                setStroke((2.5f * density).toInt(), Color.parseColor("#88FFFFFF"))
             }
             dot.setOnClickListener { drawView.color = Color.parseColor(hex) }
             row.addView(dot)
@@ -51,7 +65,6 @@ class DrawActivity : AppCompatActivity() {
     }
 
     private fun finishDrawing() {
-        // Пробуем 256 пикселей; если файл вышел слишком тяжёлым, уменьшаем
         val sprite = listOf(256, 160, 96)
             .firstNotNullOfOrNull { s -> drawView.exportPngDataUrl(s)?.takeIf { it.length <= 250_000 } }
 

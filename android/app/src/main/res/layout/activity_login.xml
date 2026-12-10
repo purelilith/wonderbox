@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/loginRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
+    android:background="#0D1B17"
     android:gravity="center"
-    android:padding="24dp"
-    android:background="#FFF4C2">
+    android:orientation="vertical"
+    android:padding="24dp">
 
     <TextView
         android:id="@+id/logo"
@@ -15,10 +16,12 @@
         android:textSize="64sp" />
 
     <TextView
+        android:id="@+id/titleText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="Как тебя зовут в играх?"
+        android:textColor="#F1FBF6"
         android:textSize="22sp" />
 
     <EditText
@@ -26,23 +29,28 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
+        android:background="@drawable/bg_input"
         android:hint="Придумай ник"
         android:maxLength="16"
+        android:padding="16dp"
         android:singleLine="true"
-        android:textSize="24sp"
-        android:background="#FFFFFF"
-        android:padding="16dp" />
+        android:textColor="#F1FBF6"
+        android:textColorHint="#9CC2B5"
+        android:textSize="24sp" />
 
     <TextView
+        android:id="@+id/animalLabel"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:text="Выбери зверя"
+        android:textColor="#9CC2B5"
         android:textSize="20sp" />
 
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
         android:scrollbars="none">
 
         <LinearLayout
@@ -57,8 +65,11 @@
         android:layout_width="match_parent"
         android:layout_height="72dp"
         android:layout_marginTop="16dp"
+        android:background="@drawable/bg_button_primary"
         android:text="🚀 Поехали"
-        android:textSize="22sp" />
+        android:textColor="#07150E"
+        android:textSize="22sp"
+        android:textStyle="bold" />
 
     <TextView
         android:id="@+id/errorText"
@@ -66,6 +77,6 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
         android:gravity="center"
-        android:textColor="#C62828"
+        android:textColor="#FF7A7A"
         android:textSize="18sp" />
 </LinearLayout>

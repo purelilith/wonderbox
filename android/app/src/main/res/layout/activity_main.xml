@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mainRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:gravity="center"
     android:padding="24dp"
-    android:background="#FFF4C2">
+    android:background="#0D1B17">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -18,20 +19,33 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:textColor="#F1FBF6"
             android:textSize="22sp" />
 
         <Button
             android:id="@+id/feedButton"
             android:layout_width="wrap_content"
             android:layout_height="64dp"
+            android:background="@drawable/bg_button_secondary"
+            android:paddingHorizontal="16dp"
             android:text="🌍 Игры"
+            android:textColor="#F1FBF6"
             android:textSize="20sp" />
     </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/themeRow"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:gravity="center"
+        android:orientation="horizontal" />
 
     <TextView
         android:id="@+id/logo"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
         android:text="🎮"
         android:textSize="64sp" />
 
@@ -39,13 +53,15 @@
         android:id="@+id/promptInput"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:hint="Какую игру придумаем?"
-        android:textSize="22sp"
-        android:minLines="2"
+        android:layout_marginTop="14dp"
+        android:background="@drawable/bg_input"
         android:gravity="top"
-        android:background="#FFFFFF"
-        android:padding="16dp" />
+        android:hint="Какую игру придумаем?"
+        android:minLines="2"
+        android:padding="16dp"
+        android:textColor="#F1FBF6"
+        android:textColorHint="#9CC2B5"
+        android:textSize="22sp" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -57,18 +73,22 @@
             android:id="@+id/micButton"
             android:layout_width="0dp"
             android:layout_height="80dp"
-            android:layout_weight="1"
             android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_button_secondary"
             android:text="🎤"
+            android:textColor="#F1FBF6"
             android:textSize="36sp" />
 
         <Button
             android:id="@+id/drawButton"
             android:layout_width="0dp"
             android:layout_height="80dp"
-            android:layout_weight="1"
             android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_button_secondary"
             android:text="✏️ Герой"
+            android:textColor="#F1FBF6"
             android:textSize="24sp" />
     </LinearLayout>
 
@@ -77,15 +97,17 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:orientation="horizontal"
+        android:background="@drawable/bg_card"
         android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="10dp"
         android:visibility="gone">
 
         <ImageView
             android:id="@+id/heroPreview"
             android:layout_width="72dp"
             android:layout_height="72dp"
-            android:background="#FFFFFF"
+            android:background="@drawable/bg_input"
             android:contentDescription="Нарисованный герой" />
 
         <Button
@@ -93,7 +115,9 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
+            android:background="@drawable/bg_button_secondary"
             android:text="❌"
+            android:textColor="#F1FBF6"
             android:textSize="24sp" />
     </LinearLayout>
 
@@ -102,8 +126,11 @@
         android:layout_width="match_parent"
         android:layout_height="72dp"
         android:layout_marginTop="16dp"
+        android:background="@drawable/bg_button_primary"
         android:text="✨ Придумать игру"
-        android:textSize="22sp" />
+        android:textColor="#07150E"
+        android:textSize="22sp"
+        android:textStyle="bold" />
 
     <ProgressBar
         android:id="@+id/progress"
@@ -117,6 +144,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
+        android:textColor="#9CC2B5"
         android:textSize="20sp"
         android:visibility="gone" />
 </LinearLayout>

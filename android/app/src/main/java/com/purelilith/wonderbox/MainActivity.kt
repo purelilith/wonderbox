@@ -29,6 +29,9 @@ class MainActivity : AppCompatActivity() {
         private const val BASE_URL = "http://192.168.138.216:8000"
     }
 
+    private lateinit var rootLayout: View
+    private lateinit var profileText: TextView
+    private lateinit var feedButton: Button
     private lateinit var promptInput: EditText
     private lateinit var generateButton: Button
     private lateinit var micButton: Button
@@ -38,8 +41,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var clearHeroButton: Button
     private lateinit var statusText: TextView
     private lateinit var progress: ProgressBar
+    private lateinit var themeRow: LinearLayout
 
-    // Рисунок героя как текст "data:image/png;base64,...". null = герой не нарисован.
     private var heroSprite: String? = null
 
     private val handler = Handler(Looper.getMainLooper())
@@ -59,7 +62,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // "Запусти экран рисования и сообщи мне, чем кончилось"
     private val drawLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -69,7 +71,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // То же самое для голосового ввода: системное окно "Говорите"
     private val voiceLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -79,7 +80,7 @@ class MainActivity : AppCompatActivity() {
                 ?.firstOrNull()
             if (!text.isNullOrBlank()) {
                 promptInput.setText(text)
-                generate(text)       // сказал, и игра сразу создаётся
+                generate(text)
             }
         }
     }
@@ -88,6 +89,9 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        rootLayout = findViewById(R.id.mainRoot)
+        profileText = findViewById(R.id.profileText)
+        feedButton = findViewById(R.id.feedButton)
         promptInput = findViewById(R.id.promptInput)
         generateButton = findViewById(R.id.generateButton)
         micButton = findViewById(R.id.micButton)
@@ -97,10 +101,17 @@ class MainActivity : AppCompatActivity() {
         clearHeroButton = findViewById(R.id.clearHeroButton)
         statusText = findViewById(R.id.statusText)
         progress = findViewById(R.id.progress)
+        themeRow = findViewById(R.id.themeRow)
 
+        val nick = Session.nickname(this)
+        val avatar = Session.avatar(this)
+        profileText.text = if (nick.isNotBlank()) "$avatar $nick" else "🎮 WonderBox"
+
+        feedButton.setOnClickListener {
+            startActivity(Intent(this, FeedActivity::class.java))
+        }
         generateButton.setOnClickListener {
             val prompt = promptInput.text.toString().trim()
-            // Можно нажать, если есть текст ИЛИ нарисованный герой
             if (prompt.isNotEmpty() || heroSprite != null) generate(prompt)
         }
         micButton.setOnClickListener { startVoice() }
@@ -109,6 +120,61 @@ class MainActivity : AppCompatActivity() {
             heroSprite = null
             showHeroPreview()
         }
+
+        buildThemeSwitcher()
+        applyTheme()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        buildThemeSwitcher()
+        applyTheme()
+    }
+
+    private fun buildThemeSwitcher() {
+        themeRow.removeAllViews()
+        val density = resources.displayMetrics.density
+        val sizePx = (36 * density).toInt()
+        val marginPx = (6 * density).toInt()
+        val activeTheme = AppTheme.current(this)
+
+        for (t in AccentTheme.entries) {
+            val dot = View(this)
+            dot.layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
+                setMargins(marginPx, marginPx, marginPx, marginPx)
+            }
+            val isSelected = t == activeTheme
+            dot.background = AppTheme.circle(
+                fillColor = t.accent,
+                strokeColor = if (isSelected) activeTheme.textPrimary else activeTheme.border,
+                strokeWidthDp = if (isSelected) 3f else 1.5f,
+                density = density
+            )
+            dot.contentDescription = t.label
+            dot.setOnClickListener {
+                Session.setThemeKey(this, t.key)
+                buildThemeSwitcher()
+                applyTheme()
+            }
+            themeRow.addView(dot)
+        }
+    }
+
+    private fun applyTheme() {
+        val theme = AppTheme.current(this)
+        val density = resources.displayMetrics.density
+
+        rootLayout.setBackgroundColor(theme.bgScreen)
+        AppTheme.styleLabel(profileText, theme)
+        AppTheme.styleLabel(statusText, theme, secondary = true)
+        AppTheme.styleInput(promptInput, theme, density)
+        AppTheme.stylePrimaryButton(generateButton, theme, density)
+        AppTheme.styleSecondaryButton(feedButton, theme, density)
+        AppTheme.styleSecondaryButton(micButton, theme, density)
+        AppTheme.styleSecondaryButton(drawButton, theme, density)
+        AppTheme.styleSecondaryButton(clearHeroButton, theme, density)
+        AppTheme.styleCard(heroRow, theme, density)
+        heroPreview.background = AppTheme.shape(theme.bgInput, theme.border, 1.5f, 12f, density)
     }
 
     private fun startVoice() {
@@ -146,7 +212,7 @@ class MainActivity : AppCompatActivity() {
                 isFallback = true
                 assets.open("stub_game.json").bufferedReader().use { it.readText() }
             }
-            val finalJson = withSprite(gameJson)   // вставляем нарисованного героя
+            val finalJson = withSprite(gameJson)
             runOnUiThread {
                 setLoading(false)
                 if (isFallback) {
@@ -166,7 +232,7 @@ class MainActivity : AppCompatActivity() {
         conn.doOutput = true
 
         val body = JSONObject().put("prompt", prompt)
-        heroSprite?.let { body.put("sprite", it) }   // сервер может по нему понять, кто герой
+        heroSprite?.let { body.put("sprite", it) }
         conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
 
         if (conn.responseCode != 200) throw RuntimeException("HTTP ${conn.responseCode}")
@@ -174,7 +240,6 @@ class MainActivity : AppCompatActivity() {
         return JSONObject(text).getJSONObject("game").toString()
     }
 
-    // Кладёт рисунок в поле hero.sprite готовой игры
     private fun withSprite(gameJson: String): String {
         val sprite = heroSprite ?: return gameJson
         val game = JSONObject(gameJson)

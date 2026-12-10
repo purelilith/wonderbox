@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -17,6 +18,9 @@ class LoginActivity : AppCompatActivity() {
     private var chosen = animals[0]
     private val animalViews = mutableListOf<TextView>()
 
+    private lateinit var rootLayout: View
+    private lateinit var titleText: TextView
+    private lateinit var animalLabel: TextView
     private lateinit var nickInput: EditText
     private lateinit var goButton: Button
     private lateinit var errorText: TextView
@@ -25,11 +29,13 @@ class LoginActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_login)
 
+        rootLayout = findViewById(R.id.loginRoot)
+        titleText = findViewById(R.id.titleText)
+        animalLabel = findViewById(R.id.animalLabel)
         nickInput = findViewById(R.id.nickInput)
         goButton = findViewById(R.id.goButton)
         errorText = findViewById(R.id.errorText)
 
-        // Нажать и держать 🎮: указать адрес сервера (на демо Wi-Fi может поменяться)
         findViewById<TextView>(R.id.logo).setOnLongClickListener {
             Api.showServerDialog(this)
             true
@@ -37,10 +43,12 @@ class LoginActivity : AppCompatActivity() {
 
         buildAnimals(findViewById(R.id.animalRow))
         goButton.setOnClickListener { register() }
+        applyTheme()
     }
 
     private fun buildAnimals(row: LinearLayout) {
-        val pad = (10 * resources.displayMetrics.density).toInt()
+        val density = resources.displayMetrics.density
+        val pad = (10 * density).toInt()
         for (animal in animals) {
             val v = TextView(this)
             v.text = animal
@@ -57,11 +65,29 @@ class LoginActivity : AppCompatActivity() {
         highlight()
     }
 
-    // Выбранный зверь подсвечивается белым квадратом
     private fun highlight() {
+        val theme = AppTheme.current(this)
+        val density = resources.displayMetrics.density
         for ((i, v) in animalViews.withIndex()) {
-            v.setBackgroundColor(if (animals[i] == chosen) Color.WHITE else Color.TRANSPARENT)
+            val selected = animals[i] == chosen
+            v.background = if (selected) {
+                AppTheme.shape(theme.bgButtonSecondary, theme.accent, 2f, 14f, density)
+            } else {
+                null
+            }
         }
+    }
+
+    private fun applyTheme() {
+        val theme = AppTheme.current(this)
+        val density = resources.displayMetrics.density
+        rootLayout.setBackgroundColor(theme.bgScreen)
+        AppTheme.styleLabel(titleText, theme)
+        AppTheme.styleLabel(animalLabel, theme, secondary = true)
+        AppTheme.styleInput(nickInput, theme, density)
+        AppTheme.stylePrimaryButton(goButton, theme, density)
+        errorText.setTextColor(Color.parseColor("#FF7A7A"))
+        highlight()
     }
 
     private fun register() {

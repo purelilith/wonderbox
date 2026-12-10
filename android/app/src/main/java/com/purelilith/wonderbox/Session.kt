@@ -2,7 +2,7 @@ package com.purelilith.wonderbox
 
 import android.content.Context
 
-/** Что телефон помнит о ребёнке: ник, зверя-аватар, "пропуск" (token) и адрес сервера. */
+/** Что телефон помнит: ник, зверя-аватар, "пропуск" (token), адрес сервера и выбранную тему. */
 object Session {
     private const val PREFS = "wonderbox"
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -28,5 +28,12 @@ object Session {
 
     fun setServerUrl(ctx: Context, url: String) {
         prefs(ctx).edit().putString("server", url.trim().trimEnd('/')).apply()
+    }
+
+    fun themeKey(ctx: Context): String =
+        prefs(ctx).getString("theme_key", AccentTheme.GREEN.key) ?: AccentTheme.GREEN.key
+
+    fun setThemeKey(ctx: Context, key: String) {
+        prefs(ctx).edit().putString("theme_key", key).apply()
     }
 }

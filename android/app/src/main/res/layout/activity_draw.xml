@@ -1,25 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/drawRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="#0D1B17"
     android:orientation="vertical"
-    android:padding="16dp"
-    android:background="#FFF4C2">
+    android:padding="16dp">
 
     <TextView
+        android:id="@+id/drawTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
         android:text="✏️ Нарисуй героя"
+        android:textColor="#F1FBF6"
         android:textSize="26sp" />
 
     <com.purelilith.wonderbox.DrawView
         android:id="@+id/drawView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
         android:layout_marginTop="12dp"
-        android:background="#FFFFFF" />
+        android:layout_weight="1"
+        android:background="@drawable/bg_canvas" />
 
     <HorizontalScrollView
         android:layout_width="match_parent"
@@ -44,18 +47,22 @@
             android:id="@+id/undoButton"
             android:layout_width="0dp"
             android:layout_height="72dp"
-            android:layout_weight="1"
             android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_button_secondary"
             android:text="↩️"
+            android:textColor="#F1FBF6"
             android:textSize="30sp" />
 
         <Button
             android:id="@+id/clearButton"
             android:layout_width="0dp"
             android:layout_height="72dp"
-            android:layout_weight="1"
             android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_button_secondary"
             android:text="🗑"
+            android:textColor="#F1FBF6"
             android:textSize="30sp" />
 
         <Button
@@ -63,7 +70,10 @@
             android:layout_width="0dp"
             android:layout_height="72dp"
             android:layout_weight="2"
+            android:background="@drawable/bg_button_primary"
             android:text="✅ Готово"
-            android:textSize="24sp" />
+            android:textColor="#07150E"
+            android:textSize="24sp"
+            android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>
