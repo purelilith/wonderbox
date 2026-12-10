@@ -287,7 +287,7 @@ def ask_quest(prompt: str, difficulty: str) -> Quest:
                     Messages(role=MessagesRole.SYSTEM, content=SYSTEM_QUEST_PROMPT),
                     Messages(role=MessagesRole.USER, content=f"{DIFFICULTY_HINT.get(difficulty, '')}\nИдея ребёнка: {prompt}"),
                 ],
-                temperature=0.8 if attempt == 0 else 0.3,   # высокая температура = каждый раз новый сюжет
+                temperature=0.5 if attempt == 0 else 0.2,   # высокая температура = каждый раз новый сюжет
                 max_tokens=2500,
             ))
         try:
