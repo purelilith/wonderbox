@@ -38,9 +38,12 @@ class FeedActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
 
         findViewById<View>(R.id.feedRoot).setBackgroundColor(theme.bgScreen)
+        findViewById<View>(R.id.feedHeader).background =
+            AppTheme.shape(theme.bgHud, theme.border, 1.5f, 18f, density)
         AppTheme.styleLabel(findViewById(R.id.feedTitle), theme)
+
         val refreshBtn = findViewById<Button>(R.id.refreshButton)
-        AppTheme.styleSecondaryButton(refreshBtn, theme, density)
+        AppTheme.styleCtaButton(refreshBtn, theme, density)
 
         statusText = findViewById(R.id.statusText)
         AppTheme.styleLabel(statusText, theme, secondary = true)
@@ -60,8 +63,11 @@ class FeedActivity : AppCompatActivity() {
                 AppTheme.styleCard(v, currentTheme, d)
                 val titleTv = v.findViewById<TextView>(R.id.gameTitle)
                 val authorTv = v.findViewById<TextView>(R.id.gameAuthor)
+                val badgeTv = v.findViewById<TextView>(R.id.gameBadge)
                 AppTheme.styleLabel(titleTv, currentTheme)
                 AppTheme.styleLabel(authorTv, currentTheme, secondary = true)
+                badgeTv.background = AppTheme.gradientCta(currentTheme, d)
+                badgeTv.setTextColor(currentTheme.onCta)
 
                 val item = items[position]
                 val heroEmoji = v.findViewById<TextView>(R.id.heroEmoji)

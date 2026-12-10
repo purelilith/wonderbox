@@ -3,6 +3,7 @@ package com.purelilith.wonderbox
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -30,12 +31,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var rootLayout: View
+    private lateinit var topHudBar: LinearLayout
+    private lateinit var promptCapsule: LinearLayout
+    private lateinit var brandTitle: TextView
+    private lateinit var brandSubtitle: TextView
+    private lateinit var avatarText: TextView
     private lateinit var profileText: TextView
-    private lateinit var feedButton: Button
+    private lateinit var feedButton: View
+    private lateinit var feedLabel: TextView
     private lateinit var promptInput: EditText
     private lateinit var generateButton: Button
-    private lateinit var micButton: Button
-    private lateinit var drawButton: Button
+    private lateinit var micButton: View
+    private lateinit var drawButton: View
+    private lateinit var drawDockButton: View
+    private lateinit var drawLabel: TextView
+    private lateinit var themeCycleButton: View
+    private lateinit var themeLabel: TextView
     private lateinit var heroRow: LinearLayout
     private lateinit var heroPreview: ImageView
     private lateinit var clearHeroButton: Button
@@ -87,15 +98,31 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Регистрация по нику: без токена сначала показываем экран входа
+        if (Session.token(this) == null) {
+            startActivity(Intent(this, LoginActivity::class.java))
+            finish()
+            return
+        }
         setContentView(R.layout.activity_main)
 
         rootLayout = findViewById(R.id.mainRoot)
+        topHudBar = findViewById(R.id.topHudBar)
+        promptCapsule = findViewById(R.id.promptCapsule)
+        brandTitle = findViewById(R.id.brandTitle)
+        brandSubtitle = findViewById(R.id.brandSubtitle)
+        avatarText = findViewById(R.id.avatarText)
         profileText = findViewById(R.id.profileText)
         feedButton = findViewById(R.id.feedButton)
+        feedLabel = findViewById(R.id.feedLabel)
         promptInput = findViewById(R.id.promptInput)
         generateButton = findViewById(R.id.generateButton)
         micButton = findViewById(R.id.micButton)
         drawButton = findViewById(R.id.drawButton)
+        drawDockButton = findViewById(R.id.drawDockButton)
+        drawLabel = findViewById(R.id.drawLabel)
+        themeCycleButton = findViewById(R.id.themeCycleButton)
+        themeLabel = findViewById(R.id.themeLabel)
         heroRow = findViewById(R.id.heroRow)
         heroPreview = findViewById(R.id.heroPreview)
         clearHeroButton = findViewById(R.id.clearHeroButton)
@@ -105,17 +132,41 @@ class MainActivity : AppCompatActivity() {
 
         val nick = Session.nickname(this)
         val avatar = Session.avatar(this)
-        profileText.text = if (nick.isNotBlank()) "$avatar $nick" else "🎮 WonderBox"
+        avatarText.text = avatar
+        profileText.text = if (nick.isNotBlank()) nick else "KidGamer"
 
-        feedButton.setOnClickListener {
+        findViewById<View>(R.id.logo).setOnLongClickListener {
+            Api.showServerDialog(this)
+            true
+        }
+
+        val openFeed = View.OnClickListener {
             startActivity(Intent(this, FeedActivity::class.java))
         }
+        feedButton.setOnClickListener(openFeed)
+        findViewById<View>(R.id.menuHudButton).setOnClickListener(openFeed)
+
         generateButton.setOnClickListener {
             val prompt = promptInput.text.toString().trim()
             if (prompt.isNotEmpty() || heroSprite != null) generate(prompt)
         }
+
         micButton.setOnClickListener { startVoice() }
-        drawButton.setOnClickListener { drawLauncher.launch(Intent(this, DrawActivity::class.java)) }
+
+        val openDraw = View.OnClickListener {
+            drawLauncher.launch(Intent(this, DrawActivity::class.java))
+        }
+        drawButton.setOnClickListener(openDraw)
+        drawDockButton.setOnClickListener(openDraw)
+
+        themeCycleButton.setOnClickListener {
+            val all = AccentTheme.entries
+            val next = all[(all.indexOf(AppTheme.current(this)) + 1) % all.size]
+            Session.setThemeKey(this, next.key)
+            buildThemeSwitcher()
+            applyTheme()
+        }
+
         clearHeroButton.setOnClickListener {
             heroSprite = null
             showHeroPreview()
@@ -127,36 +178,18 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!::profileText.isInitialized) return
+        val nick = Session.nickname(this)
+        avatarText.text = Session.avatar(this)
+        profileText.text = if (nick.isNotBlank()) nick else "KidGamer"
         buildThemeSwitcher()
         applyTheme()
     }
 
     private fun buildThemeSwitcher() {
-        themeRow.removeAllViews()
-        val density = resources.displayMetrics.density
-        val sizePx = (36 * density).toInt()
-        val marginPx = (6 * density).toInt()
-        val activeTheme = AppTheme.current(this)
-
-        for (t in AccentTheme.entries) {
-            val dot = View(this)
-            dot.layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
-                setMargins(marginPx, marginPx, marginPx, marginPx)
-            }
-            val isSelected = t == activeTheme
-            dot.background = AppTheme.circle(
-                fillColor = t.accent,
-                strokeColor = if (isSelected) activeTheme.textPrimary else activeTheme.border,
-                strokeWidthDp = if (isSelected) 3f else 1.5f,
-                density = density
-            )
-            dot.contentDescription = t.label
-            dot.setOnClickListener {
-                Session.setThemeKey(this, t.key)
-                buildThemeSwitcher()
-                applyTheme()
-            }
-            themeRow.addView(dot)
+        AppTheme.buildThemeDots(themeRow, this, 44) {
+            buildThemeSwitcher()
+            applyTheme()
         }
     }
 
@@ -165,16 +198,25 @@ class MainActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
 
         rootLayout.setBackgroundColor(theme.bgScreen)
-        AppTheme.styleLabel(profileText, theme)
+        findViewById<ImageView>(R.id.logo).setImageResource(theme.islandRes)
+        avatarText.background = AppTheme.shape(theme.lightFill, theme.lightStroke, 2f, 14f, density)
+        AppTheme.tintLight(rootLayout, theme, density)
+        topHudBar.background = AppTheme.shape(theme.bgHud, theme.border, 1.5f, 18f, density)
+        promptCapsule.background = AppTheme.shape(theme.bgBar, theme.border, 1.5f, 20f, density)
+
+        brandTitle.setTextColor(theme.titleGold)
+        brandSubtitle.setTextColor(theme.textPrimary)
+        profileText.setTextColor(theme.textPrimary)
+        feedLabel.setTextColor(theme.textPrimary)
+        drawLabel.setTextColor(theme.textPrimary)
+        themeLabel.setTextColor(theme.textPrimary)
         AppTheme.styleLabel(statusText, theme, secondary = true)
-        AppTheme.styleInput(promptInput, theme, density)
-        AppTheme.stylePrimaryButton(generateButton, theme, density)
-        AppTheme.styleSecondaryButton(feedButton, theme, density)
-        AppTheme.styleSecondaryButton(micButton, theme, density)
-        AppTheme.styleSecondaryButton(drawButton, theme, density)
-        AppTheme.styleSecondaryButton(clearHeroButton, theme, density)
+
+        AppTheme.styleLightInput(promptInput, density)
+        AppTheme.styleCtaButton(generateButton, theme, density)
+        drawButton.background = AppTheme.gradientCta(theme, density)
+        drawButton.setPadding(0, 0, 0, 0)
         AppTheme.styleCard(heroRow, theme, density)
-        heroPreview.background = AppTheme.shape(theme.bgInput, theme.border, 1.5f, 12f, density)
     }
 
     private fun startVoice() {
@@ -252,6 +294,7 @@ class MainActivity : AppCompatActivity() {
         generateButton.isEnabled = !on
         micButton.isEnabled = !on
         drawButton.isEnabled = !on
+        drawDockButton.isEnabled = !on
         progress.visibility = if (on) View.VISIBLE else View.GONE
         statusText.visibility = if (on) View.VISIBLE else View.GONE
         handler.removeCallbacks(stepRunnable)

@@ -3,15 +3,17 @@
     android:id="@+id/feedRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0D1B17"
-    android:orientation="vertical"
-    android:padding="16dp">
+    android:background="#163331"
+    android:orientation="vertical">
 
     <LinearLayout
+        android:id="@+id/feedHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@drawable/bg_top_hud"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:padding="14dp">
 
         <TextView
             android:id="@+id/feedTitle"
@@ -19,17 +21,18 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="🌍 Игры друзей"
-            android:textColor="#F1FBF6"
-            android:textSize="26sp" />
+            android:textColor="#F4FAF8"
+            android:textSize="22sp"
+            android:textStyle="bold" />
 
         <Button
             android:id="@+id/refreshButton"
-            android:layout_width="wrap_content"
-            android:layout_height="64dp"
-            android:background="@drawable/bg_button_secondary"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_cta_yellow"
             android:text="🔄"
-            android:textColor="#F1FBF6"
-            android:textSize="24sp" />
+            android:textColor="#232012"
+            android:textSize="20sp" />
     </LinearLayout>
 
     <TextView
@@ -38,8 +41,8 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
         android:gravity="center"
-        android:textColor="#9CC2B5"
-        android:textSize="20sp" />
+        android:textColor="#B6D4CE"
+        android:textSize="18sp" />
 
     <ListView
         android:id="@+id/gamesList"
@@ -48,5 +51,6 @@
         android:layout_marginTop="8dp"
         android:layout_weight="1"
         android:divider="@android:color/transparent"
-        android:dividerHeight="10dp" />
+        android:dividerHeight="10dp"
+        android:paddingHorizontal="14dp" />
 </LinearLayout>

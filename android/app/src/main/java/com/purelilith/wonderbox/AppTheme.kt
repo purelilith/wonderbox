@@ -7,58 +7,83 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
+import android.view.ViewGroup
 
 enum class AccentTheme(
     val key: String,
     val label: String,
     val bgScreen: Int,
-    val bgCard: Int,
-    val bgInput: Int,
-    val bgButtonSecondary: Int,
+    val bgHud: Int,
+    val bgBar: Int,
     val border: Int,
-    val accent: Int,
-    val onAccent: Int,
+    val titleGold: Int,
+    val ctaStart: Int,
+    val ctaEnd: Int,
+    val ctaStroke: Int,
+    val onCta: Int,
     val textPrimary: Int,
-    val textSecondary: Int
+    val textSecondary: Int,
+    val dotColor: Int,
+    val islandRes: Int,
+    val lightFill: Int,
+    val lightStroke: Int
 ) {
     GREEN(
         key = "green",
         label = "Зелёный",
-        bgScreen = Color.parseColor("#0D1B17"),
-        bgCard = Color.parseColor("#162B25"),
-        bgInput = Color.parseColor("#0B1613"),
-        bgButtonSecondary = Color.parseColor("#1D3830"),
-        border = Color.parseColor("#2E574B"),
-        accent = Color.parseColor("#47D18C"),
-        onAccent = Color.parseColor("#07150E"),
-        textPrimary = Color.parseColor("#F1FBF6"),
-        textSecondary = Color.parseColor("#9CC2B5")
+        bgScreen = Color.parseColor("#163331"),
+        bgHud = Color.parseColor("#283E3C"),
+        bgBar = Color.parseColor("#2A4644"),
+        border = Color.parseColor("#4D7370"),
+        titleGold = Color.parseColor("#F5DF7B"),
+        ctaStart = Color.parseColor("#FFE885"),
+        ctaEnd = Color.parseColor("#F3BE38"),
+        ctaStroke = Color.parseColor("#FFF6C7"),
+        onCta = Color.parseColor("#232012"),
+        textPrimary = Color.parseColor("#F4FAF8"),
+        textSecondary = Color.parseColor("#B6D4CE"),
+        dotColor = Color.parseColor("#57C986"),
+        islandRes = R.drawable.island_green,
+        lightFill = Color.parseColor("#E8F0DC"),
+        lightStroke = Color.parseColor("#F5FAEE")
     ),
     SPACE_BLUE(
         key = "space_blue",
-        label = "Космос",
-        bgScreen = Color.parseColor("#090E1D"),
-        bgCard = Color.parseColor("#121B36"),
-        bgInput = Color.parseColor("#070B17"),
-        bgButtonSecondary = Color.parseColor("#19264B"),
-        border = Color.parseColor("#2E447A"),
-        accent = Color.parseColor("#5B8CFF"),
-        onAccent = Color.parseColor("#070D1F"),
-        textPrimary = Color.parseColor("#F2F5FF"),
-        textSecondary = Color.parseColor("#9EB0E0")
+        label = "Синий",
+        bgScreen = Color.parseColor("#0E1830"),
+        bgHud = Color.parseColor("#1A284A"),
+        bgBar = Color.parseColor("#1E2F57"),
+        border = Color.parseColor("#4362A8"),
+        titleGold = Color.parseColor("#9CC2FF"),
+        ctaStart = Color.parseColor("#8AB8FF"),
+        ctaEnd = Color.parseColor("#528BFF"),
+        ctaStroke = Color.parseColor("#D6E6FF"),
+        onCta = Color.parseColor("#0B152B"),
+        textPrimary = Color.parseColor("#F2F6FF"),
+        textSecondary = Color.parseColor("#ADC0EB"),
+        dotColor = Color.parseColor("#5B8CFF"),
+        islandRes = R.drawable.island_blue,
+        lightFill = Color.parseColor("#DCEBFA"),
+        lightStroke = Color.parseColor("#F2F8FF")
     ),
     PINK(
         key = "pink",
         label = "Розовый",
-        bgScreen = Color.parseColor("#1A0E15"),
-        bgCard = Color.parseColor("#2B1623"),
-        bgInput = Color.parseColor("#140A10"),
-        bgButtonSecondary = Color.parseColor("#3B1E30"),
-        border = Color.parseColor("#633250"),
-        accent = Color.parseColor("#FF69B4"),
-        onAccent = Color.parseColor("#1E0713"),
+        bgScreen = Color.parseColor("#291421"),
+        bgHud = Color.parseColor("#3D1E32"),
+        bgBar = Color.parseColor("#47233A"),
+        border = Color.parseColor("#874870"),
+        titleGold = Color.parseColor("#FFB3D9"),
+        ctaStart = Color.parseColor("#FF99CC"),
+        ctaEnd = Color.parseColor("#F059A3"),
+        ctaStroke = Color.parseColor("#FFD6EB"),
+        onCta = Color.parseColor("#290919"),
         textPrimary = Color.parseColor("#FFF2F8"),
-        textSecondary = Color.parseColor("#D8A6BE")
+        textSecondary = Color.parseColor("#E3B1CA"),
+        dotColor = Color.parseColor("#FF69B4"),
+        islandRes = R.drawable.island_pink,
+        lightFill = Color.parseColor("#FADCE8"),
+        lightStroke = Color.parseColor("#FFF2F8")
     );
 
     companion object {
@@ -75,7 +100,7 @@ object AppTheme {
         fillColor: Int,
         strokeColor: Int? = null,
         strokeWidthDp: Float = 1.5f,
-        radiusDp: Float = 18f,
+        radiusDp: Float = 16f,
         density: Float
     ): GradientDrawable = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
@@ -85,6 +110,16 @@ object AppTheme {
             setStroke((strokeWidthDp * density).toInt().coerceAtLeast(1), strokeColor)
         }
     }
+
+    fun gradientCta(theme: AccentTheme, density: Float): GradientDrawable =
+        GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(theme.ctaStart, theme.ctaEnd)
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 18f * density
+            setStroke((2f * density).toInt().coerceAtLeast(1), theme.ctaStroke)
+        }
 
     fun circle(
         fillColor: Int,
@@ -97,29 +132,65 @@ object AppTheme {
         setStroke((strokeWidthDp * density).toInt().coerceAtLeast(1), strokeColor)
     }
 
-    fun stylePrimaryButton(btn: Button, theme: AccentTheme, density: Float) {
-        btn.background = shape(theme.accent, null, 0f, 18f, density)
-        btn.setTextColor(theme.onAccent)
-        btn.backgroundTintList = null
-    }
-
-    fun styleSecondaryButton(btn: Button, theme: AccentTheme, density: Float) {
-        btn.background = shape(theme.bgButtonSecondary, theme.border, 1.5f, 18f, density)
-        btn.setTextColor(theme.textPrimary)
+    fun styleCtaButton(btn: Button, theme: AccentTheme, density: Float) {
+        btn.background = gradientCta(theme, density)
+        btn.setTextColor(theme.onCta)
         btn.backgroundTintList = null
     }
 
     fun styleCard(view: View, theme: AccentTheme, density: Float) {
-        view.background = shape(theme.bgCard, theme.border, 1.5f, 18f, density)
+        view.background = shape(theme.bgBar, theme.border, 1.5f, 18f, density)
     }
 
-    fun styleInput(edit: EditText, theme: AccentTheme, density: Float) {
-        edit.background = shape(theme.bgInput, theme.border, 1.5f, 16f, density)
-        edit.setTextColor(theme.textPrimary)
-        edit.setHintTextColor(theme.textSecondary)
+    fun styleLightInput(edit: EditText, density: Float) {
+        edit.background = shape(Color.parseColor("#F2EFE4"), null, 0f, 14f, density)
+        edit.setTextColor(Color.parseColor("#2B3834"))
+        edit.setHintTextColor(Color.parseColor("#6A7B75"))
     }
 
     fun styleLabel(tv: TextView, theme: AccentTheme, secondary: Boolean = false) {
         tv.setTextColor(if (secondary) theme.textSecondary else theme.textPrimary)
+    }
+
+    /** Ряд крупных цветных кружков: розовый, зелёный, синий. Нажал - тема сразу сменилась. */
+    fun buildThemeDots(row: android.widget.LinearLayout, activity: Activity, sizeDp: Int, onChange: () -> Unit) {
+        row.removeAllViews()
+        val d = activity.resources.displayMetrics.density
+        val size = (sizeDp * d).toInt()
+        val margin = (8 * d).toInt()
+        val active = current(activity)
+        val order = listOf(AccentTheme.PINK, AccentTheme.GREEN, AccentTheme.SPACE_BLUE)
+        for (t in order) {
+            val dot = View(activity)
+            dot.layoutParams = android.widget.LinearLayout.LayoutParams(size, size).apply {
+                setMargins(margin, margin, margin, margin)
+            }
+            val sel = t == active
+            dot.background = circle(
+                t.dotColor,
+                if (sel) Color.WHITE else Color.parseColor("#80FFFFFF"),
+                if (sel) 4f else 1.5f,
+                d
+            )
+            dot.scaleX = if (sel) 1.15f else 1f
+            dot.scaleY = if (sel) 1.15f else 1f
+            dot.contentDescription = t.label
+            dot.setOnClickListener {
+                Session.setThemeKey(activity, t.key)
+                onChange()
+            }
+            row.addView(dot)
+        }
+    }
+
+    /** Светлые "медальоны", пилюли и мини-кнопки красим в цвет выбранной темы (ищем по tag). */
+    fun tintLight(root: View, theme: AccentTheme, density: Float) {
+        when (root.tag) {
+            "medOuter" -> root.background = circle(theme.lightFill, theme.lightStroke, 2.5f, density)
+            "medInner" -> root.background = circle(Color.parseColor("#FBFCFA"), theme.lightFill, 1.5f, density)
+            "pill" -> root.background = shape(Color.parseColor("#F7F9F8"), theme.lightFill, 2f, 14f, density)
+            "tile" -> root.background = shape(theme.lightFill, theme.lightStroke, 1.5f, 14f, density)
+        }
+        if (root is ViewGroup) for (i in 0 until root.childCount) tintLight(root.getChildAt(i), theme, density)
     }
 }

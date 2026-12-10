@@ -9,7 +9,7 @@ object Session {
 
     fun token(ctx: Context): String? = prefs(ctx).getString("token", null)
     fun nickname(ctx: Context): String = prefs(ctx).getString("nickname", "") ?: ""
-    fun avatar(ctx: Context): String = prefs(ctx).getString("avatar", "🙂") ?: "🙂"
+    fun avatar(ctx: Context): String = prefs(ctx).getString("avatar", "🦊") ?: "🦊"
 
     fun save(ctx: Context, token: String, nickname: String, avatar: String) {
         prefs(ctx).edit()

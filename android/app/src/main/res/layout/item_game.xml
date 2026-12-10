@@ -2,21 +2,22 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_card"
+    android:background="@drawable/bg_prompt_bar"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:padding="12dp">
 
     <FrameLayout
-        android:layout_width="72dp"
-        android:layout_height="72dp">
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:background="@drawable/bg_prompt_field">
 
         <TextView
             android:id="@+id/heroEmoji"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:textSize="40sp" />
+            android:textSize="34sp" />
 
         <ImageView
             android:id="@+id/heroImage"
@@ -37,15 +38,28 @@
             android:id="@+id/gameTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="#F1FBF6"
-            android:textSize="22sp"
+            android:textColor="#F4FAF8"
+            android:textSize="19sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/gameAuthor"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="#9CC2B5"
-            android:textSize="18sp" />
+            android:layout_marginTop="2dp"
+            android:textColor="#B6D4CE"
+            android:textSize="15sp" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/gameBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_cta_yellow"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="8dp"
+        android:text="▶"
+        android:textColor="#232012"
+        android:textSize="15sp"
+        android:textStyle="bold" />
 </LinearLayout>

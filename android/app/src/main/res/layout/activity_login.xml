@@ -3,17 +3,35 @@
     android:id="@+id/loginRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0D1B17"
+    android:background="#163331"
     android:gravity="center"
     android:orientation="vertical"
     android:padding="24dp">
 
-    <TextView
+    <ImageView
         android:id="@+id/logo"
+        android:layout_width="190dp"
+        android:layout_height="180dp"
+        android:contentDescription="Остров"
+        android:scaleType="fitCenter"
+        android:src="@drawable/island_green" />
+
+    <LinearLayout
+        android:id="@+id/themeRow"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="🎮"
-        android:textSize="64sp" />
+        android:gravity="center"
+        android:orientation="horizontal" />
+
+    <TextView
+        android:id="@+id/brandTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="WONDERBOX"
+        android:textColor="#F5DF7B"
+        android:textSize="30sp"
+        android:textStyle="bold" />
 
     <TextView
         android:id="@+id/titleText"
@@ -21,22 +39,23 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="Как тебя зовут в играх?"
-        android:textColor="#F1FBF6"
-        android:textSize="22sp" />
+        android:textColor="#F4FAF8"
+        android:textSize="20sp"
+        android:textStyle="bold" />
 
     <EditText
         android:id="@+id/nickInput"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="54dp"
         android:layout_marginTop="16dp"
-        android:background="@drawable/bg_input"
+        android:background="@drawable/bg_prompt_field"
         android:hint="Придумай ник"
         android:maxLength="16"
-        android:padding="16dp"
+        android:paddingHorizontal="16dp"
         android:singleLine="true"
-        android:textColor="#F1FBF6"
-        android:textColorHint="#9CC2B5"
-        android:textSize="24sp" />
+        android:textColor="#2B3834"
+        android:textColorHint="#6A7B75"
+        android:textSize="19sp" />
 
     <TextView
         android:id="@+id/animalLabel"
@@ -44,13 +63,13 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:text="Выбери зверя"
-        android:textColor="#9CC2B5"
-        android:textSize="20sp" />
+        android:textColor="#B6D4CE"
+        android:textSize="17sp" />
 
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="10dp"
         android:scrollbars="none">
 
         <LinearLayout
@@ -62,13 +81,13 @@
 
     <Button
         android:id="@+id/goButton"
-        android:layout_width="match_parent"
-        android:layout_height="72dp"
-        android:layout_marginTop="16dp"
-        android:background="@drawable/bg_button_primary"
-        android:text="🚀 Поехали"
-        android:textColor="#07150E"
-        android:textSize="22sp"
+        android:layout_width="240dp"
+        android:layout_height="58dp"
+        android:layout_marginTop="20dp"
+        android:background="@drawable/bg_cta_yellow"
+        android:text="ПОЕХАЛИ 🚀"
+        android:textColor="#232012"
+        android:textSize="18sp"
         android:textStyle="bold" />
 
     <TextView
@@ -77,6 +96,6 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
         android:gravity="center"
-        android:textColor="#FF7A7A"
-        android:textSize="18sp" />
+        android:textColor="#FF8080"
+        android:textSize="16sp" />
 </LinearLayout>
