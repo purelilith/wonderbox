@@ -183,3 +183,12 @@ def profile_counts(uid: int) -> dict:
             "saved": one("SELECT COUNT(*) FROM saves WHERE user_id = ?"),
             "likes_received": one("SELECT COUNT(*) FROM likes WHERE game_id IN (SELECT id FROM games WHERE user_id = ?)"),
         }
+
+
+def update_game(game_id, user_id, title, template, hero_emoji, spec_json) -> bool:
+    with conn() as c:
+        cur = c.execute(
+            "UPDATE games SET title=?, template=?, hero_emoji=?, spec=? WHERE id=? AND user_id=?",
+            (title, template, hero_emoji, spec_json, game_id, user_id),
+        )
+        return cur.rowcount > 0

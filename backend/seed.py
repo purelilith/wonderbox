@@ -12,7 +12,7 @@ def run() -> int:
     db.init()
     with db.conn() as c:
         if c.execute("SELECT id FROM users WHERE nick_key = ?", (NICK.lower(),)).fetchone():
-            print("Стартовые квесты уже есть, ничего не делаю.")
+            print("Стартовые квесты уже есть в ленте, пропускаем")
             return 0
     user = db.user_by_token(db.create_user(NICK, "🐼"))
     for prompt in PROMPTS:

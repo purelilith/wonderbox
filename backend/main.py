@@ -517,6 +517,88 @@ def publish(req: PublishRequest, user=Depends(current_user)):
     return {"id": game_id}
 
 
+STUDIO_PROMPT = """Ты помогаешь ребёнку редактировать тексты его игрового квеста.
+Тебе дают JSON с текстами и просьбу. Верни ТОЛЬКО один JSON-объект без пояснений и markdown, в том же формате:
+{"title": "до 30 символов", "teaser": "до 90 символов, заманчиво, без спойлеров", "intro": "до 170 символов",
+ "ending": "до 150 символов", "trophy": "один эмодзи",
+ "levels": [{"story": "до 130 символов", "hero": "один эмодзи", "enemy": "один эмодзи", "item": "один эмодзи"}]}
+Правила: меняй только то, о чём попросили, остальное верни как есть. Число уровней не меняй.
+Сюжет связный, добрый, весёлый, по-русски. Никакого насилия, оружия, страшного и взрослого.
+hero одинаковый во всех уровнях."""
+
+
+class StudioEditRequest(BaseModel):
+    quest: Quest
+    phrase: str = Field(..., max_length=300)
+
+
+def ask_studio(q: Quest, phrase: str) -> Quest:
+    brief = {"title": q.title, "teaser": q.teaser, "intro": q.intro, "ending": q.ending, "trophy": q.trophy,
+             "levels": [{"story": l.story, "hero": l.hero.emoji, "enemy": l.enemy.emoji, "item": l.collectible.emoji}
+                        for l in q.levels]}
+    last: Optional[Exception] = None
+    for attempt in range(2):
+        try:
+            with _client(MODEL, 30.0) as giga:
+                reply = giga.chat(Chat(
+                    messages=[Messages(role=MessagesRole.SYSTEM, content=STUDIO_PROMPT),
+                              Messages(role=MessagesRole.USER,
+                                       content=f"Квест:\n{json.dumps(brief, ensure_ascii=False)}\n\nПросьба: {phrase}")],
+                    temperature=0.8 if attempt == 0 else 0.3, max_tokens=700))
+            raw = extract_json(reply.choices[0].message.content)
+            d = q.model_dump()   # механику и рисунок героя берём из текущего квеста, от модели только тексты и эмодзи
+            for k, n in (("title", 40), ("teaser", 100), ("intro", 180), ("ending", 160)):
+                if isinstance(raw.get(k), str) and raw[k].strip():
+                    d[k] = raw[k].strip()[:n]
+            d["trophy"] = first_emoji(raw.get("trophy"), d["trophy"])
+            new_lv = raw.get("levels") if isinstance(raw.get("levels"), list) else []
+            hero = first_emoji(new_lv[0].get("hero"), d["levels"][0]["hero"]["emoji"]) if new_lv and isinstance(new_lv[0], dict) else d["levels"][0]["hero"]["emoji"]
+            for i, lvl in enumerate(d["levels"]):
+                lvl["hero"]["emoji"] = hero
+                if i < len(new_lv) and isinstance(new_lv[i], dict):
+                    n = new_lv[i]
+                    if isinstance(n.get("story"), str) and n["story"].strip():
+                        lvl["story"] = n["story"].strip()[:140]
+                    lvl["enemy"]["emoji"] = first_emoji(n.get("enemy"), lvl["enemy"]["emoji"])
+                    lvl["collectible"]["emoji"] = first_emoji(n.get("item"), lvl["collectible"]["emoji"])
+            return Quest.model_validate(d)
+        except Exception as e:
+            last = e
+            print("studio bad answer, attempt", attempt + 1, type(e).__name__)
+    raise last or ValueError("model failed")
+
+
+@app.post("/studio/edit")
+def studio_edit(req: StudioEditRequest, user=Depends(current_user)):
+    rate_limit(user["id"], "gen", GEN_LIMIT)
+    phrase = req.phrase.strip()
+    if reason := check_text(phrase):
+        return {"quest": req.quest.model_dump(), "changed": False, "message": reason}
+    try:
+        new = ask_studio(req.quest, phrase)
+    except Exception:
+        return {"quest": req.quest.model_dump(), "changed": False, "message": "Не получилось. Скажи по-другому 🙂"}
+    if validate_quest(new):
+        return {"quest": req.quest.model_dump(), "changed": False, "message": "Давай попробуем сказать по-другому 🙂"}
+    return {"quest": new.model_dump(), "changed": True, "message": None}
+
+
+@app.put("/games/{game_id}")
+def update_game(game_id: int, req: PublishRequest, user=Depends(current_user)):
+    rate_limit(user["id"], "publish", PUBLISH_LIMIT)
+    q = req.quest
+    if q is None:
+        raise HTTPException(400, "Нечего сохранять")
+    if reason := validate_quest(q):
+        raise HTTPException(400, reason)
+    first = q.levels[0]
+    for lvl in q.levels[1:]:
+        lvl.hero.sprite = first.hero.sprite
+    if not db.update_game(game_id, user["id"], q.title, first.template, first.hero.emoji, q.model_dump_json()):
+        raise HTTPException(404, "Это не твоя игра")
+    return {"ok": True}
+
+
 LEVEL_STEP = 100   # опыта на один уровень
 
 

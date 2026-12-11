@@ -13,9 +13,10 @@ import android.widget.TextView
 object Dock {
     const val HOME = 0
     const val FEED = 1
-    const val PROFILE = 2
+    const val STUDIO = 2
+    const val PROFILE = 3
 
-    private val tabs = listOf("🛠" to "Мастерская", "🌍" to "Лента", "👤" to "Профиль")
+    private val tabs = listOf("🛠" to "Мастерская", "🌍" to "Лента", "✏️" to "Студия", "👤" to "Профиль")
 
     fun attach(activity: Activity, host: FrameLayout, selected: Int) {
         val theme = AppTheme.current(activity)
@@ -60,6 +61,7 @@ object Dock {
         val target = when (to) {
             HOME -> MainActivity::class.java
             FEED -> FeedActivity::class.java
+            STUDIO -> StudioActivity::class.java
             else -> ProfileActivity::class.java
         }
         val intent = Intent(activity, target).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
