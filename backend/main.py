@@ -18,9 +18,10 @@ from PIL import Image
 from pydantic import BaseModel, Field
 
 import db
-from moderation import check_nickname, check_text, sprite_thumb, validate_quest, validate_spec
+from moderation import check_emoji, check_nickname, check_text, sprite_thumb, validate_quest, validate_spec
 from prompts import DIFFICULTY_HINT, SYSTEM_EDIT_PROMPT, SYSTEM_PROMPT, SYSTEM_QUEST_PROMPT
 from schema import Collectible, Enemy, GameSpec, Hero, Quest
+import themes
 from themes import theme_for
 
 load_dotenv()
@@ -162,7 +163,7 @@ def _client(model: str, timeout: float) -> GigaChat:
     )
 
 
-def _ask_spec(system_prompt: str, user_text: str) -> GameSpec:
+def _ask_spec(system_prompt: str, user_text: str, base: Optional[dict] = None) -> GameSpec:
     last_error: Optional[Exception] = None
     for attempt in range(2):  # одна повторная попытка, если модель выдала мусор
         with _client(MODEL, 20.0) as giga:
@@ -177,7 +178,7 @@ def _ask_spec(system_prompt: str, user_text: str) -> GameSpec:
                 )
             )
         try:
-            return GameSpec.model_validate(extract_json(reply.choices[0].message.content))
+            return GameSpec.model_validate(coerce_level(extract_json(reply.choices[0].message.content), 0, "Моя игра", base))
         except Exception as e:
             last_error = e
             print("bad model answer, attempt", attempt + 1, type(e).__name__)
@@ -194,7 +195,8 @@ def ask_edit(spec: GameSpec, phrase: str) -> GameSpec:
     sprite = spec.hero.sprite
     clean = spec.model_copy(deep=True)
     clean.hero.sprite = None  # рисунок модели не отправляем: он тяжёлый и ей не нужен
-    new = _ask_spec(SYSTEM_EDIT_PROMPT, f"Текущая игра:\n{clean.model_dump_json()}\n\nПросьба ребёнка: {phrase}")
+    new = _ask_spec(SYSTEM_EDIT_PROMPT, f"Текущая игра:\n{clean.model_dump_json()}\n\nПросьба ребёнка: {phrase}",
+                    base=clean.model_dump())   # чего модель не вернула, берём из текущей игры
     new.hero.sprite = sprite  # возвращаем рисунок на место
     new.story = new.story or spec.story   # сюжет уровня не теряем
     return new
@@ -238,43 +240,79 @@ def apply_difficulty(spec: GameSpec, level: str, index: int) -> GameSpec:
 
 
 def fallback_quest(prompt: str, level: str) -> Quest:
+    """Запасной квест без нейросети. Тема угадывается по словам, поэтому разные просьбы
+    дают разные сюжеты (а не только другой заголовок)."""
     base = fallback_spec(prompt)
+    th = theme_for(prompt)
     kinds = ["collector", "jumper", "dodger", "flyer"]
     random.shuffle(kinds)
-    stories = ["Начало пути: собери всё нужное!", "Дорога сложнее: не поддавайся врагам!", "Финал! Ещё чуть-чуть до победы!"]
+    stories = th["stories"]
     levels = [apply_difficulty(base.model_copy(update={"template": kinds[i], "story": stories[i]}, deep=True), level, i)
               for i in range(3)]
-    return Quest(title=base.title, intro="Твоё приключение начинается!", levels=levels)
+    return Quest(title=base.title, intro=th["intro"], levels=levels)
 
 
-def _first_emoji(v, default: str) -> str:
-    v = (v or "").strip() if isinstance(v, str) else ""
-    return v[:2] if v and not v.isascii() else default      # одно эмодзи (с запасом на модификаторы)
+TEMPLATES = ("collector", "jumper", "dodger", "flyer")
+
+
+def first_emoji(v, default: str) -> str:
+    """Берёт ПЕРВЫЙ смайлик из ответа модели. Склеенные смайлики (👩‍🚀) и цвета кожи не ломаются,
+    буквы и текст отбрасываются."""
+    if not isinstance(v, str):
+        return default
+    out, join = "", False
+    for ch in v.strip():
+        if ord(ch) < 128 or ch.isalnum():
+            if out:
+                break
+            continue
+        is_modifier = ch in "\u200d\ufe0f" or 0x1F3FB <= ord(ch) <= 0x1F3FF
+        if out and not is_modifier and not join:
+            break
+        out += ch
+        join = ch == "\u200d"
+    return out if out and check_emoji(out) else default
+
+
+def _num(v, d, lo, hi):
+    try:
+        return max(lo, min(hi, float(v)))
+    except Exception:
+        return d
+
+
+def coerce_level(l: dict, i: int = 0, title: str = "Моя игра", base: Optional[dict] = None) -> dict:
+    """Модель не держит лимиты длины и числа: подрезаем и подправляем, а не выбрасываем ответ.
+    Чего модель не вернула, берём из base (для правки: текущая игра)."""
+    b = base or {}
+    sub = lambda d, k: d.get(k) if isinstance(d.get(k), dict) else {}
+    hero, item, enemy = sub(l, "hero"), sub(l, "collectible"), sub(l, "enemy")
+    bh, bi, be = sub(b, "hero"), sub(b, "collectible"), sub(b, "enemy")
+    bg = l.get("background")
+    if not (isinstance(bg, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", bg)):
+        bg = b.get("background", "#87CEEB")
+    return {
+        "template": l.get("template") if l.get("template") in TEMPLATES else b.get("template", TEMPLATES[i % 4]),
+        "title": str(l.get("title") or b.get("title") or title)[:40],
+        "story": str(l.get("story") or b.get("story") or "")[:140],
+        "background": bg,
+        "goal": int(_num(l.get("goal"), b.get("goal", 10), 3, 50)),
+        "lives": int(_num(l.get("lives"), b.get("lives", 3), 1, 9)),
+        "hero": {"emoji": first_emoji(hero.get("emoji"), bh.get("emoji", "🐱")),
+                 "size": _num(hero.get("size"), bh.get("size", 1.2), 0.5, 2.5),
+                 "speed": _num(hero.get("speed"), bh.get("speed", 1.0), 0.3, 3.0)},
+        "collectible": {"emoji": first_emoji(item.get("emoji"), bi.get("emoji", "⭐")),
+                        "size": _num(item.get("size"), bi.get("size", 0.8), 0.5, 2.5)},
+        "enemy": {"emoji": first_emoji(enemy.get("emoji"), be.get("emoji", "👾")),
+                  "size": _num(enemy.get("size"), be.get("size", 1.0), 0.5, 2.5),
+                  "speed": _num(enemy.get("speed"), be.get("speed", 1.0), 0.3, 3.0),
+                  "count": int(_num(enemy.get("count"), be.get("count", 3), 1, 8))},
+    }
 
 
 def coerce_quest(raw: dict) -> dict:
-    """Модель не держит лимиты длины и числа: подрезаем и подправляем, а не выбрасываем весь квест."""
-    def num(v, d, lo, hi):
-        try: return max(lo, min(hi, float(v)))
-        except Exception: return d
     levels = raw.get("levels") if isinstance(raw.get("levels"), list) else []
-    out = []
-    for i, l in enumerate(levels[:4]):
-        if not isinstance(l, dict):
-            continue
-        hero, item, enemy = (l.get(k) if isinstance(l.get(k), dict) else {} for k in ("hero", "collectible", "enemy"))
-        bg = l.get("background")
-        out.append({
-            "template": l.get("template") if l.get("template") in ("collector", "jumper", "dodger", "flyer") else ["collector", "jumper", "dodger", "flyer"][i % 4],
-            "title": str(l.get("title") or raw.get("title") or "Моя игра")[:40],
-            "story": str(l.get("story") or "")[:140],
-            "background": bg if isinstance(bg, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", bg) else "#87CEEB",
-            "goal": int(num(l.get("goal"), 10, 3, 50)), "lives": int(num(l.get("lives"), 3, 1, 9)),
-            "hero": {"emoji": _first_emoji(hero.get("emoji"), "🐱"), "size": num(hero.get("size"), 1.2, 0.5, 2.5), "speed": num(hero.get("speed"), 1.0, 0.3, 3.0)},
-            "collectible": {"emoji": _first_emoji(item.get("emoji"), "⭐"), "size": num(item.get("size"), 0.8, 0.5, 2.5)},
-            "enemy": {"emoji": _first_emoji(enemy.get("emoji"), "👾"), "size": num(enemy.get("size"), 1.0, 0.5, 2.5),
-                      "speed": num(enemy.get("speed"), 1.0, 0.3, 3.0), "count": int(num(enemy.get("count"), 3, 1, 8))},
-        })
+    out = [coerce_level(l, i, str(raw.get("title") or "Моя игра")) for i, l in enumerate(levels[:4]) if isinstance(l, dict)]
     return {"title": str(raw.get("title") or "Мой квест")[:40], "intro": str(raw.get("intro") or "")[:180], "levels": out}
 
 
@@ -360,6 +398,12 @@ def validate(spec: GameSpec):
     return spec
 
 
+@app.get("/themes")
+def get_themes():
+    """Темы, герои и цели для кнопок-подсказок. Данные из themes.json, приложение не пересобирается."""
+    return themes.public_view()
+
+
 @app.post("/generate", response_model=GenerateResponse)
 def generate(req: GenerateRequest, user=Depends(current_user)):
     rate_limit(user["id"], "gen", GEN_LIMIT)
@@ -380,7 +424,10 @@ def generate(req: GenerateRequest, user=Depends(current_user)):
     if not prompt:
         return GenerateResponse(game=fallback_spec(""), fallback=True, message="Расскажи, какую игру придумать 🙂")
     try:
-        return GenerateResponse(game=ask_model(prompt), fallback=False)
+        game = ask_model(prompt)
+        if validate_spec(game):
+            raise ValueError("model produced bad content")
+        return GenerateResponse(game=game, fallback=False)
     except Exception as e:
         print("generate failed:", type(e).__name__)  # только тип ошибки, без секретов
         return GenerateResponse(
@@ -418,7 +465,11 @@ def edit(req: EditRequest, user=Depends(current_user)):
     if reason:
         return GenerateResponse(game=req.game, fallback=True, message=reason, changed=False)
     try:
-        return GenerateResponse(game=ask_edit(req.game, phrase), fallback=False)
+        new = ask_edit(req.game, phrase)
+        if validate_spec(new):   # модель выдала что-то неподходящее: оставляем игру как была
+            return GenerateResponse(game=req.game, fallback=True, changed=False,
+                                    message="Давай попробуем сказать по-другому 🙂")
+        return GenerateResponse(game=new, fallback=False)
     except Exception as e:
         print("edit failed:", type(e).__name__)
         new, changed = simple_edit(req.game, phrase)

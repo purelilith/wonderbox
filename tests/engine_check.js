@@ -1,0 +1,72 @@
+// Проверка игрового движка без телефона: engine.js запускается в Node с "поддельным" холстом.
+// Запуск из корня репозитория:  node tests/engine_check.js
+const fs = require('fs');
+const vm = require('vm');
+const code = fs.readFileSync(__dirname + '/../engine/engine.js', 'utf8');
+
+let failed = 0;
+const ok = (name, cond) => { console.log((cond ? 'PASS ' : 'FAIL ') + name); if (!cond) failed++; };
+
+function makeGame(spec, seed) {
+  const texts = [], ends = [], listeners = {};
+  const ctx = new Proxy({}, {
+    get: (t, p) => p === 'fillText' ? (s) => texts.push(String(s))
+                 : p === 'measureText' ? (s) => ({ width: String(s).length * 10 })
+                 : () => {},
+    set: () => true,
+  });
+  const canvas = { getContext: () => ctx, addEventListener: (t, f) => { listeners[t] = f; }, width: 0, height: 0 };
+  let now = 0, cb = null;
+  const win = { innerWidth: 800, innerHeight: 600, addEventListener: () => {}, Android: { onEnd: (w) => ends.push(w) } };
+  const box = {
+    document: { getElementById: () => canvas }, window: win, console,
+    performance: { now: () => now }, location: { protocol: 'file:' },
+    requestAnimationFrame: (f) => { cb = f; return 1; }, cancelAnimationFrame: () => {},
+    Image: function () { this.complete = false; this.naturalWidth = 0; },
+  };
+  vm.createContext(box);
+  vm.runInContext(`Math.random = (function(){ let s = ${seed}; return function(){ s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; }; })();`, box);
+  vm.runInContext(code, box);
+  win.startGame(spec);
+  return {
+    texts, ends,
+    run(seconds, onFrame) { for (let i = 0; i < seconds * 60; i++) { now += 1000 / 60; if (onFrame) onFrame(i); const f = cb; cb = null; f(now); } },
+    move(x) { listeners.pointermove && listeners.pointermove({ clientX: x }); },
+    tap(x) { listeners.pointerdown && listeners.pointerdown({ clientX: x || 400 }); },
+  };
+}
+
+const base = (o) => Object.assign({ title: 'Тест', background: '#87CEEB', goal: 5, lives: 3,
+  hero: { emoji: '🐱', size: 1.2, speed: 1 }, collectible: { emoji: '⭐', size: 0.9 },
+  enemy: { emoji: '👾', size: 1, speed: 1, count: 3 } }, o);
+
+// 1. Все 4 шаблона работают минуту без ошибок и рисуют кадры
+for (const template of ['collector', 'jumper', 'dodger', 'flyer']) {
+  let error = null, game;
+  try { game = makeGame(base({ template, lives: 9, goal: 50 }), 7); game.run(60, (i) => { if (i % 40 === 0) game.tap(100 + (i * 7) % 600); }); }
+  catch (e) { error = e; }
+  ok(`шаблон ${template}: 60 секунд без ошибок`, error === null && game.texts.length > 100);
+}
+
+// 2. Победа: "уворачивайся" на 3 секунды, жизней много -> уровень пройден ровно один раз
+let g = makeGame(base({ template: 'dodger', goal: 3, lives: 9, enemy: { emoji: '👾', size: 1, speed: 1, count: 1 } }), 3);
+g.run(10);
+ok('победа: приложению сообщили won=true ровно один раз', g.ends.length === 1 && g.ends[0] === true);
+ok('победа: на экране 🎉', g.texts.includes('🎉'));
+
+// 3. Поражение: 1 жизнь, много врагов, герой стоит на месте
+g = makeGame(base({ template: 'collector', goal: 50, lives: 1, enemy: { emoji: '👾', size: 1.5, speed: 2, count: 8 } }), 11);
+g.run(120);
+ok('поражение: приложению сообщили won=false ровно один раз', g.ends.length === 1 && g.ends[0] === false);
+ok('поражение: на экране 😢', g.texts.includes('😢'));
+
+// 4. После конца партии касание (не сразу) запускает её заново, и она снова может закончиться
+g.run(1); g.tap(); g.run(120);
+ok('перезапуск после поражения работает', g.ends.length === 2);
+
+// 5. Мусор вместо описания игры не роняет движок
+let crashed = false;
+try { const bad = makeGame({ template: 'abc', goal: 'много', hero: 5, enemy: null, lives: -3 }, 1); bad.run(5); } catch (e) { crashed = true; }
+ok('битое описание игры не роняет движок', !crashed);
+
+process.exit(failed ? 1 : 0);

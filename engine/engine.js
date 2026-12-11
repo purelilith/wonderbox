@@ -70,6 +70,7 @@
   }
 
   function finish(won) {
+    if (g.over) return;   // партия уже закончена: второй вызов в том же кадре не должен перепутать результат
     g.over = true; g.won = won; g.overAt = performance.now();
     try { if (window.Android && window.Android.onEnd) window.Android.onEnd(!!won); } catch (e) {}   // сообщаем приложению: уровень пройден?
   }

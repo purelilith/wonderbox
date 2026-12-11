@@ -2,6 +2,7 @@ package com.purelilith.wonderbox
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
 import org.json.JSONObject
@@ -49,6 +50,15 @@ object Api {
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** Сервер не узнал токен (например, база сброшена): забываем ник и открываем экран входа. */
+    fun relogin(activity: Activity) {
+        Session.logout(activity)
+        activity.startActivity(
+            Intent(activity, LoginActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        )
     }
 
     fun showServerDialog(activity: Activity) {

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 560" font-family="DejaVu Sans, Arial, sans-serif">
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#37474F"/></marker>
+  </defs>
+  <rect width="980" height="560" fill="#FAFAFA"/>
+  <text x="490" y="34" text-anchor="middle" font-size="22" font-weight="bold" fill="#263238">WonderBox: архитектура</text>
+
+  <!-- Телефон -->
+  <rect x="20" y="60" width="300" height="470" rx="14" fill="#E3F2FD" stroke="#1565C0" stroke-width="2"/>
+  <text x="170" y="88" text-anchor="middle" font-size="16" font-weight="bold" fill="#0D47A1">Android-приложение (Kotlin)</text>
+  <g font-size="13" fill="#263238">
+    <rect x="40" y="105" width="260" height="46" rx="8" fill="#fff" stroke="#90CAF9"/>
+    <text x="52" y="125">Вход по нику + зверь-аватар</text><text x="52" y="142" fill="#546E7A">без email и телефона</text>
+    <rect x="40" y="160" width="260" height="62" rx="8" fill="#fff" stroke="#90CAF9"/>
+    <text x="52" y="180">Идея: кнопки тема / герой / цель,</text><text x="52" y="197">свой текст, голос (RecognizerIntent),</text><text x="52" y="214">рисунок героя (DrawView, PNG)</text>
+    <rect x="40" y="231" width="260" height="78" rx="8" fill="#fff" stroke="#90CAF9"/>
+    <text x="52" y="251">Игра: WebView + engine.js</text><text x="52" y="268" fill="#546E7A">4 шаблона, квест из 3 уровней,</text><text x="52" y="285" fill="#546E7A">победа / проигрыш, сюжет между</text><text x="52" y="302" fill="#546E7A">уровнями</text>
+    <rect x="40" y="318" width="260" height="62" rx="8" fill="#fff" stroke="#90CAF9"/>
+    <text x="52" y="338">Правка: легче/сложнее (на телефоне),</text><text x="52" y="355">фраза текстом или голосом (сервер),</text><text x="52" y="372">отмена, версии</text>
+    <rect x="40" y="389" width="260" height="46" rx="8" fill="#fff" stroke="#90CAF9"/>
+    <text x="52" y="409">Публикация и лента игр других</text><text x="52" y="426">авторов, ремикс</text>
+    <rect x="40" y="444" width="260" height="70" rx="8" fill="#fff" stroke="#90CAF9" stroke-dasharray="4"/>
+    <text x="52" y="464">assets: engine.js, themes.json</text><text x="52" y="481" fill="#546E7A">подсказки работают и без сервера;</text><text x="52" y="498" fill="#546E7A">адрес сервера: local.properties</text>
+  </g>
+
+  <!-- Сервер -->
+  <rect x="400" y="60" width="300" height="470" rx="14" fill="#E8F5E9" stroke="#2E7D32" stroke-width="2"/>
+  <text x="550" y="88" text-anchor="middle" font-size="16" font-weight="bold" fill="#1B5E20">Сервер (Python, FastAPI)</text>
+  <g font-size="13" fill="#263238">
+    <rect x="420" y="105" width="260" height="46" rx="8" fill="#fff" stroke="#A5D6A7"/>
+    <text x="432" y="125">/register: ник, токен</text><text x="432" y="142" fill="#546E7A">лимит регистраций по адресу</text>
+    <rect x="420" y="160" width="260" height="62" rx="8" fill="#fff" stroke="#A5D6A7"/>
+    <text x="432" y="180">/quest, /generate, /edit</text><text x="432" y="197" fill="#546E7A">таймаут, 1 повтор, лечение ответа,</text><text x="432" y="214" fill="#546E7A">запасной квест по теме</text>
+    <rect x="420" y="231" width="260" height="62" rx="8" fill="#fff" stroke="#A5D6A7"/>
+    <text x="432" y="251">moderation.py</text><text x="432" y="268" fill="#546E7A">ссылки, контакты, мат, смайлики,</text><text x="432" y="285" fill="#546E7A">PNG рисунка, сюжет квеста</text>
+    <rect x="420" y="302" width="260" height="46" rx="8" fill="#fff" stroke="#A5D6A7"/>
+    <text x="432" y="322">Лимиты вызовов</text><text x="432" y="339" fill="#546E7A">генерация, публикация в минуту</text>
+    <rect x="420" y="357" width="260" height="46" rx="8" fill="#fff" stroke="#A5D6A7"/>
+    <text x="432" y="377">/games: публикация и лента</text><text x="432" y="394" fill="#546E7A">/games/{id}: игра другого автора</text>
+    <rect x="420" y="412" width="260" height="46" rx="8" fill="#fff" stroke="#A5D6A7"/>
+    <text x="432" y="432">/themes: подсказки</text><text x="432" y="449" fill="#546E7A">из файла themes.json</text>
+    <rect x="420" y="467" width="260" height="48" rx="8" fill="#fff" stroke="#A5D6A7" stroke-dasharray="4"/>
+    <text x="432" y="487">schema.py: описание игры</text><text x="432" y="504" fill="#546E7A">(pydantic), общее для всех</text>
+  </g>
+
+  <!-- GigaChat и база -->
+  <rect x="780" y="110" width="180" height="120" rx="14" fill="#FFF3E0" stroke="#E65100" stroke-width="2"/>
+  <text x="870" y="145" text-anchor="middle" font-size="16" font-weight="bold" fill="#BF360C">GigaChat API</text>
+  <text x="870" y="170" text-anchor="middle" font-size="12" fill="#37474F">придумывает квест,</text>
+  <text x="870" y="187" text-anchor="middle" font-size="12" fill="#37474F">правит игру,</text>
+  <text x="870" y="204" text-anchor="middle" font-size="12" fill="#37474F">смотрит на рисунок</text>
+
+  <rect x="780" y="330" width="180" height="120" rx="14" fill="#F3E5F5" stroke="#6A1B9A" stroke-width="2"/>
+  <text x="870" y="365" text-anchor="middle" font-size="16" font-weight="bold" fill="#4A148C">SQLite (data.db)</text>
+  <text x="870" y="390" text-anchor="middle" font-size="12" fill="#37474F">пользователи (ник, токен)</text>
+  <text x="870" y="407" text-anchor="middle" font-size="12" fill="#37474F">опубликованные квесты</text>
+  <text x="870" y="424" text-anchor="middle" font-size="12" fill="#37474F">миниатюры рисунков</text>
+
+  <!-- стрелки -->
+  <line x1="320" y1="250" x2="398" y2="250" stroke="#37474F" stroke-width="2.5" marker-end="url(#a)"/>
+  <line x1="398" y1="280" x2="322" y2="280" stroke="#37474F" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="360" y="236" text-anchor="middle" font-size="11" fill="#37474F">HTTP</text>
+  <text x="360" y="300" text-anchor="middle" font-size="11" fill="#37474F">JSON</text>
+  <text x="360" y="316" text-anchor="middle" font-size="11" fill="#37474F">+ токен</text>
+  <line x1="700" y1="190" x2="778" y2="170" stroke="#37474F" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="740" y="160" text-anchor="middle" font-size="11" fill="#37474F">запрос</text>
+  <line x1="700" y1="380" x2="778" y2="385" stroke="#37474F" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="740" y="372" text-anchor="middle" font-size="11" fill="#37474F">чтение и запись</text>
+
+  <text x="490" y="548" text-anchor="middle" font-size="12" fill="#546E7A">Если модель не отвечает или выдаёт мусор, сервер отдаёт запасной квест по теме, приложение не падает.</text>
+</svg>

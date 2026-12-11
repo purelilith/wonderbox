@@ -1,19 +1,37 @@
-"""Темы вынесены из кода: чтобы добавить тему, допишите запись сюда (README, «Как добавить тему»).
-Используется запасной генерацией и подбором героя, когда ИИ не ответил."""
-THEMES = {
-    "космос":    dict(words=["космос", "ракет", "планет", "звезд", "галакти", "пришел", "инопланет"], hero="🚀", item="⭐", enemy="☄️", bg="#0B1D3A"),
-    "море":      dict(words=["мор", "океан", "подвод", "рыб", "дельфин", "пират", "корабл"],          hero="🐙", item="🐚", enemy="🦀", bg="#4FC3F7"),
-    "магия":     dict(words=["маги", "волшеб", "чар", "колдун", "фея", "заклин"],                      hero="🧙", item="✨", enemy="🦇", bg="#7E57C2"),
-    "динозавры": dict(words=["динозавр", "дино", "юрск", "пещер"],                                     hero="🦖", item="🍖", enemy="🌋", bg="#9CCC65"),
-    "еда":       dict(words=["пицц", "еда", "конфет", "сладк", "торт", "мороженое", "бургер"],        hero="🍕", item="🍓", enemy="🦕", bg="#FFCC80"),
-    "замок":     dict(words=["замок", "рыцар", "принцесс", "король", "дракон"],                         hero="🛡️", item="👑", enemy="🐉", bg="#B0BEC5"),
-}
-DEFAULT = dict(hero="🐱", item="⭐", enemy="👾", bg="#87CEEB")
+"""Темы лежат в themes.json, а не в коде. Чтобы добавить тему, допишите запись в файл (см. README).
+Файл читается при каждом обращении, поэтому новая тема появляется без перезапуска сервера.
+Используется запасной генерацией, подбором героя и кнопками-подсказками в приложении (GET /themes)."""
+import json
+import os
+import re
+
+PATH = os.getenv("THEMES_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)), "themes.json"))
+
+DEFAULT = dict(
+    id="", hero="🐱", item="⭐", enemy="👾", bg="#87CEEB",
+    intro="Твоё приключение начинается!",
+    stories=["Начало пути: собери всё нужное!", "Дорога сложнее: не поддавайся врагам!", "Финал! Ещё чуть-чуть до победы!"],
+)
+
+
+def load() -> dict:
+    with open(PATH, encoding="utf-8") as f:
+        return json.load(f)
 
 
 def theme_for(prompt: str) -> dict:
+    """Угадывает тему по словам. Слово ищется с начала слова: «победа» не считается едой."""
     t = prompt.lower().replace("ё", "е")
-    for th in THEMES.values():
-        if any(w in t for w in th["words"]):
+    for th in load()["themes"]:
+        if any(re.search(r"\b" + re.escape(w), t) for w in th["words"]):
             return th
     return DEFAULT
+
+
+def public_view() -> dict:
+    """Что нужно приложению для кнопок-подсказок: темы, герои, цели."""
+    data = load()
+    return {
+        "themes": [{"id": t["id"], "icon": t["icon"], "name": t["name"], "heroes": t["heroes"]} for t in data["themes"]],
+        "goals": data["goals"],
+    }

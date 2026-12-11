@@ -101,6 +101,7 @@ class FeedActivity : AppCompatActivity() {
         Thread {
             val loaded = mutableListOf<Item>()
             var message = ""
+            var unauthorized = false
             try {
                 val r = Api.call(this, "GET", "/games?limit=30", null, 15000)
                 if (r.ok) {
@@ -119,12 +120,14 @@ class FeedActivity : AppCompatActivity() {
                         )
                     }
                 } else {
+                    if (r.code == 401) unauthorized = true
                     message = r.error()
                 }
             } catch (e: Exception) {
                 message = "Нет связи с сервером"
             }
             runOnUiThread {
+                if (unauthorized) { Api.relogin(this); return@runOnUiThread }
                 items.clear()
                 items.addAll(loaded)
                 adapter.notifyDataSetChanged()

@@ -35,6 +35,7 @@ class GameActivity : AppCompatActivity() {
     private val history = ArrayDeque<String>()   // снимки квеста для «назад»
     private var editable = true
     private var busy = false
+    private var introShown = false   // onPageFinished иногда срабатывает дважды: заставку показываем один раз
 
     private val levels: JSONArray get() = quest.getJSONArray("levels")
     private fun level(): JSONObject = levels.getJSONObject(idx)
@@ -72,7 +73,9 @@ class GameActivity : AppCompatActivity() {
         webView.settings.javaScriptEnabled = true
         webView.addJavascriptInterface(Bridge(), "Android")
         webView.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView, url: String) = showIntro()
+            override fun onPageFinished(view: WebView, url: String) {
+                if (!introShown) { introShown = true; showIntro() }
+            }
         }
         webView.loadUrl("file:///android_asset/index.html")
 
@@ -81,8 +84,8 @@ class GameActivity : AppCompatActivity() {
         }
         applyMode()
 
-        findViewById<View>(R.id.easierButton).setOnClickListener { edit("сделай легче и медленнее") }
-        findViewById<View>(R.id.harderButton).setOnClickListener { edit("сделай сложнее и быстрее") }
+        findViewById<View>(R.id.easierButton).setOnClickListener { tweak(false) }
+        findViewById<View>(R.id.harderButton).setOnClickListener { tweak(true) }
         findViewById<View>(R.id.undoButton).setOnClickListener {
             if (history.isEmpty()) toast("Нечего отменять 🙂") else {
                 quest = JSONObject(history.removeLast()); idx = idx.coerceAtMost(levels.length() - 1); play()
@@ -152,6 +155,27 @@ class GameActivity : AppCompatActivity() {
         }
     }
 
+    /** 🐢 / 🚀: меняет числа текущего уровня сразу, без сервера и нейросети (быстро и без лимитов). */
+    private fun tweak(harder: Boolean) {
+        val snapshot = quest.toString()
+        val l = level()
+        val enemy = l.optJSONObject("enemy") ?: JSONObject().also { l.put("enemy", it) }
+        val d = if (harder) 1 else -1
+        val k = if (harder) 1.25 else 0.8
+        enemy.put("speed", Math.round((enemy.optDouble("speed", 1.0) * k).coerceIn(0.3, 3.0) * 100) / 100.0)
+        enemy.put("count", (enemy.optInt("count", 3) + d).coerceIn(1, 8))
+        l.put("lives", (l.optInt("lives", 3) - d).coerceIn(1, 9))
+        l.put("goal", (l.optInt("goal", 10) + 2 * d).coerceIn(3, 50))
+        if (quest.toString() == snapshot) {                 // уже упёрлись в границы
+            toast(if (harder) "Сложнее уже некуда 😅" else "Легче уже некуда 🙂")
+            return
+        }
+        history.addLast(snapshot)
+        panel.visibility = View.GONE
+        toast(if (harder) "Стало сложнее 🚀" else "Стало легче 🐢")
+        play()
+    }
+
     /** Правка текущего уровня через сервер (/edit). Ошибки и сбои сети не роняют приложение. */
     private fun edit(phrase: String) {
         if (busy) return
@@ -177,7 +201,15 @@ class GameActivity : AppCompatActivity() {
                 busy = false
                 if (newLevel != null && changed) {
                     history.addLast(snapshot)
-                    levels.put(idx, newLevel)
+                    val fresh = newLevel!!
+                    val oldHero = level().optJSONObject("hero")?.optString("emoji")
+                    levels.put(idx, fresh)
+                    val newHero = fresh.optJSONObject("hero")?.optString("emoji")
+                    if (newHero != null && newHero != oldHero) {   // герой один на весь квест
+                        for (i in 0 until levels.length()) {
+                            if (i != idx) levels.getJSONObject(i).optJSONObject("hero")?.put("emoji", newHero)
+                        }
+                    }
                     play()
                     panel.visibility = View.GONE
                 }
