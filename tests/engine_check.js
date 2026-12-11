@@ -13,8 +13,9 @@ function makeGame(spec, seed) {
     get: (t, p) => p === 'fillText' ? (s) => texts.push(String(s))
                  : p === 'measureText' ? (s) => ({ width: String(s).length * 10 })
                  : p === 'arc' ? () => { calls.arc++; }
+                 : p === 'createLinearGradient' ? () => ({ addColorStop() {} })
                  : () => {},
-    set: (t, p, v) => { if (p === 'fillStyle') styles.add(String(v)); return true; },
+    set: (t, p, v) => { if (p === 'fillStyle') styles.add(String(v)); if (p === 'strokeStyle') styles.add('stroke:' + v); return true; },
   });
   const canvas = { getContext: () => ctx, addEventListener: (t, f) => { listeners[t] = f; }, width: 0, height: 0 };
   let now = 0, cb = null;
@@ -82,5 +83,24 @@ const winGame = makeGame(base({ template: 'dodger', goal: 3, lives: 9 }), 3); wi
 const loseGame = makeGame(base({ template: 'collector', goal: 50, lives: 1, enemy: { emoji: '👾', size: 1.5, speed: 2, count: 8 } }), 11); loseGame.run(120);
 ok('победа: конфетти', winGame.styles.has(CONFETTI));
 ok('поражение: без конфетти', !loseGame.styles.has(CONFETTI));
+
+// 7. Фон: сцена выбирается по цвету и смайликам, земля «бегуна» подходит к сцене
+const MOON = '#FFF4C2', BUBBLE = 'stroke:rgba(255,255,255,0.55)', CLOUD = 'rgba(255,255,255,0.7)';
+const scene = (o) => { const gm = makeGame(base(o), 2); gm.run(2); return gm.styles; };
+let st = scene({ template: 'collector', background: '#0B1D3A', hero: { emoji: '🚀', size: 1, speed: 1 } });
+ok('тёмный фон: ночное небо со звёздами и месяцем', st.has(MOON) && !st.has(CLOUD));
+st = scene({ template: 'collector', background: '#7E57C2', hero: { emoji: '🧙', size: 1, speed: 1 } });
+ok('фиолетовый фон (магия): ночное небо', st.has(MOON));
+st = scene({ template: 'collector', background: '#4FC3F7', hero: { emoji: '🐙', size: 1, speed: 1 } });
+ok('смайлик-морж из моря: пузырьки', st.has(BUBBLE) && !st.has(MOON));
+st = scene({ template: 'collector', background: '#87CEEB' });
+ok('светлый фон: облака, без месяца', st.has(CLOUD) && !st.has(MOON) && !st.has(BUBBLE));
+st = scene({ template: 'jumper', background: '#87CEEB' });
+ok('«бегун» на светлом фоне: зелёная земля', st.has('#6BBF59'));
+st = scene({ template: 'jumper', background: '#0B1D3A', hero: { emoji: '🚀', size: 1, speed: 1 } });
+ok('«бегун» ночью: тёмная земля', st.has('#2B3A55') && !st.has('#6BBF59'));
+let bad = false;
+try { const odd = makeGame({ template: 'flyer', background: 'не цвет', hero: { emoji: '🐱' } }, 4); odd.run(5); } catch (e) { bad = true; }
+ok('некорректный цвет фона не роняет движок', !bad);
 
 process.exit(failed ? 1 : 0);

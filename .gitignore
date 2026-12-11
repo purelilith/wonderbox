@@ -8,6 +8,4 @@ android/build/
 android/app/build/
 android/local.properties
 android/.idea/
-backend/data.db
-venv
-.pytest_cache
+backend/data.dbpreview/

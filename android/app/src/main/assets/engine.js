@@ -8,6 +8,7 @@
 
   let W = 0, H = 0, unit = 0;
   let cfg = null, g = null, heroImg = null, rafId = 0, last = 0, targetX = 0;
+  let pal = null, bgGrad = null;   // палитра фона и готовый градиент (пересоздаётся при смене размера)
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -15,6 +16,7 @@
     W = canvas.width = window.innerWidth;
     H = canvas.height = window.innerHeight;
     unit = Math.min(W, H) / 10;
+    bgGrad = null;
   }
   const radius = (size) => unit * 0.6 * size;
   const groundY = () => H * 0.8;
@@ -50,6 +52,8 @@
   // ---------- 2. Старт и перезапуск ----------
   function start(raw) {
     cfg = normalize(raw);
+    cfg.scene = pickScene(cfg);           // night / water / sky: какая «погода» на фоне
+    pal = palette(cfg.background, cfg.scene);
     heroImg = null;
     if (cfg.hero.sprite) { heroImg = new Image(); heroImg.src = cfg.hero.sprite; }
     resize();
@@ -65,6 +69,7 @@
     g = {
       score: 0, lives: cfg.lives, over: false, won: false, overAt: 0,
       t: 0, hurt: 0, timer: 0.5, objs: [],
+      amb: makeAmbient(cfg.scene),   // звёзды, пузырьки или облака
       hero: { x: side ? W * 0.2 : W / 2, y: H / 2, h: 0, vy: 0 },
       // «сочность»: всё, что оживляет игру, но не влияет на правила
       clock: 0,            // время для покачиваний (идёт всегда, даже после конца партии)
@@ -117,6 +122,7 @@
 
   function updateFx(dt) {
     g.clock += dt;
+    moveAmbient(dt);
     for (const p of g.fx) { p.vy += unit * 9 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
     g.fx = g.fx.filter(p => p.life > 0);
     for (const p of g.pops) p.t += dt;
@@ -240,6 +246,149 @@
     }
   }
 
+  // ---------- Фон: градиент, холмы, «погода», земля ----------
+  const hexRgb = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+  const toCss = (a) => 'rgb(' + a.map(v => Math.round(clamp(v, 0, 255))).join(',') + ')';
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  const WHITE = [255, 255, 255], BLACK = [0, 0, 0];
+  const WATER_EMOJI = ['🐙', '🐬', '🐠', '🐡', '🦀', '🐚', '🦈', '🐳', '🐟', '🦑', '🐋', '🌊'];
+  const SPACE_EMOJI = ['🚀', '☄', '👽', '🛸', '🌙', '🪐', '🌌'];
+  const GROUND = {
+    sky:   { fill: '#6BBF59', top: '#8BD36F', mark: 'rgba(0,0,0,0.12)' },
+    night: { fill: '#2B3A55', top: '#3F5173', mark: 'rgba(255,255,255,0.10)' },
+    water: { fill: '#E8D5A3', top: '#F3E6BF', mark: 'rgba(0,0,0,0.10)' }
+  };
+
+  // Движок не знает «тему», поэтому угадывает по цвету фона и смайликам героя, предметов и врагов
+  function pickScene(c) {
+    const b = hexRgb(c.background);
+    const light = (0.299 * b[0] + 0.587 * b[1] + 0.114 * b[2]) / 255;
+    const e = [c.hero.emoji, c.collectible.emoji, c.enemy.emoji].join('');
+    if (WATER_EMOJI.some(x => e.indexOf(x) >= 0)) return 'water';
+    if (light < 0.45 || (light < 0.6 && SPACE_EMOJI.some(x => e.indexOf(x) >= 0))) return 'night';
+    return 'sky';
+  }
+
+  // Все цвета фона получаются из ОДНОГО цвета игры (cfg.background): светлее, темнее, с оттенком
+  function palette(bgHex, scene) {
+    const b = hexRgb(bgHex);
+    const night = scene === 'night', water = scene === 'water';
+    return {
+      base: b,
+      top: mix(b, WHITE, 0.28),
+      bottom: mix(b, BLACK, 0.12),
+      layers: [   // от дальнего слоя к ближнему: каждый заметно темнее предыдущего, получается глубина
+        { lift: 0.20, amp: 0.09, freq: 1.6, speed: 0.012,
+          color: night ? mix(b, [70, 80, 150], 0.40) : water ? mix(b, [30, 100, 190], 0.45) : mix(b, WHITE, 0.30) },
+        { lift: 0.11, amp: 0.07, freq: 2.4, speed: 0.025,
+          color: night ? mix(b, [35, 45, 105], 0.50) : water ? mix(b, [20, 70, 160], 0.50) : mix(b, [30, 90, 60], 0.28) },
+        { lift: 0.04, amp: 0.05, freq: 3.6, speed: 0.045,
+          color: night ? mix(b, BLACK, 0.40) : water ? mix(b, [10, 40, 120], 0.55) : mix(b, [10, 50, 30], 0.40) }
+      ]
+    };
+  }
+
+  function makeAmbient(scene) {
+    const list = [];
+    const n = scene === 'night' ? 45 : scene === 'water' ? 24 : 5;
+    for (let i = 0; i < n; i++) {
+      if (scene === 'night') list.push({ x: rnd(0, 1), y: rnd(0, 0.7), s: rnd(0.03, 0.08), ph: rnd(0, 6.28) });
+      else if (scene === 'water') list.push({ x: rnd(0, 1), y: rnd(0, 1), s: rnd(0.05, 0.14), v: rnd(0.04, 0.12), ph: rnd(0, 6.28) });
+      else list.push({ x: rnd(0, 1.2), y: rnd(0.05, 0.4), s: rnd(0.8, 1.6), v: rnd(0.01, 0.03) });
+    }
+    return list;
+  }
+
+  function moveAmbient(dt) {
+    const S = cfg.scene;
+    for (const a of g.amb) {
+      if (S === 'water') { a.y -= a.v * dt; if (a.y < -0.1) { a.y = 1.1; a.x = Math.random(); } }
+      else if (S === 'sky') { a.x -= a.v * dt; if (a.x < -0.3) { a.x = 1.3; a.y = rnd(0.05, 0.4); } }
+    }
+  }
+
+  function drawAmbient() {
+    const S = cfg.scene;
+    ctx.save();
+    if (S === 'night') {
+      ctx.fillStyle = '#fff';
+      for (const s of g.amb) {                                 // мерцающие звёзды
+        ctx.globalAlpha = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(g.clock * 2 + s.ph));
+        ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.s * unit, 0, 6.283); ctx.fill();
+      }
+      const mx = W * 0.85, my = H * 0.14;                      // луна: свечение, диск, кратеры
+      ctx.fillStyle = '#FFF4C2';
+      ctx.globalAlpha = 0.10; ctx.beginPath(); ctx.arc(mx, my, unit * 1.7, 0, 6.283); ctx.fill();
+      ctx.globalAlpha = 0.18; ctx.beginPath(); ctx.arc(mx, my, unit * 1.3, 0, 6.283); ctx.fill();
+      ctx.globalAlpha = 1;    ctx.beginPath(); ctx.arc(mx, my, unit * 0.9, 0, 6.283); ctx.fill();
+      ctx.fillStyle = 'rgba(160,140,90,0.25)';
+      ctx.beginPath(); ctx.arc(mx - unit * 0.3, my - unit * 0.2, unit * 0.22, 0, 6.283); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx + unit * 0.25, my + unit * 0.25, unit * 0.15, 0, 6.283); ctx.fill();
+    } else if (S === 'water') {                                // пузырьки поднимаются и покачиваются
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 2;
+      for (const b of g.amb) {
+        const x = (b.x + Math.sin(g.clock * 1.5 + b.ph) * 0.015) * W;
+        ctx.beginPath(); ctx.arc(x, b.y * H, b.s * unit, 0, 6.283); ctx.fill(); ctx.stroke();
+      }
+    } else {                                                   // облака плывут влево
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.beginPath();
+      for (const c of g.amb) {
+        const x = c.x * W, y = c.y * H, r = c.s * unit * 0.6;
+        ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 6.283);
+        ctx.moveTo(x + r * 1.8, y + r * 0.2); ctx.arc(x + r * 0.9, y + r * 0.2, r * 0.9, 0, 6.283);
+        ctx.moveTo(x - r * 0.15, y + r * 0.25); ctx.arc(x - r * 0.9, y + r * 0.25, r * 0.75, 0, 6.283);
+      }
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Три слоя холмов (или волн) медленно плывут с разной скоростью: получается глубина
+  function drawHills() {
+    const horizon = cfg.template === 'jumper' ? groundY() : H * 0.92;
+    for (const L of pal.layers) {
+      ctx.fillStyle = toCss(L.color);   // цвета хранятся числами, холсту нужна строка
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      const off = g.clock * L.speed;
+      for (let x = 0; x <= W + 10; x += 10) {
+        const p = x / W * L.freq + off;
+        const wave = (0.5 + 0.5 * Math.sin(p * 6.283) + 0.25 * Math.sin(p * 13.1 + 1.3)) / 1.25;
+        ctx.lineTo(x, horizon - H * (L.lift + L.amp * wave));
+      }
+      ctx.lineTo(W + 10, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // Земля «бегуна»: цвет по сцене, светлый край, полоски едут влево с той же скоростью, что и мир
+  function drawGround() {
+    const gy = groundY(), gr = GROUND[cfg.scene];
+    ctx.fillStyle = gr.fill; ctx.fillRect(0, gy, W, H - gy);
+    ctx.fillStyle = gr.top;  ctx.fillRect(0, gy, W, unit * 0.18);
+    ctx.fillStyle = gr.mark;
+    const sp = unit * 1.6, shift = (g.t * unit * 5) % sp;
+    for (let x = -shift; x < W; x += sp) ctx.fillRect(x, gy + unit * 0.7, unit * 0.7, unit * 0.12);
+    for (let x = sp / 2 - shift; x < W; x += sp) ctx.fillRect(x, gy + unit * 1.3, unit * 0.5, unit * 0.1);
+  }
+
+  function drawBackdrop() {
+    if (!bgGrad) {
+      bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+      bgGrad.addColorStop(0, toCss(pal.top));
+      bgGrad.addColorStop(1, toCss(pal.bottom));
+    }
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+    drawAmbient();
+    drawHills();
+    if (cfg.template === 'jumper') drawGround();
+  }
+
   // ---------- 5. Рисование ----------
   // o: sx, sy (растяжение), rot (поворот в радианах), alpha (прозрачность)
   function drawSprite(emoji, img, x, y, r, o) {
@@ -253,6 +402,7 @@
       ctx.drawImage(img, -r, -r, r * 2, r * 2);
     } else {
       ctx.font = Math.round(r * 1.8) + 'px sans-serif';
+      ctx.fillStyle = '#333';        // для телефонов без цветных смайликов
       ctx.fillText(emoji, 0, 0);
     }
     ctx.restore();
@@ -271,19 +421,13 @@
 
   function draw() {
     const T = cfg.template;
-    ctx.fillStyle = cfg.background;
-    ctx.fillRect(0, 0, W, H);
+    drawBackdrop();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     // Тряска двигает только игровой мир, панель со счётом остаётся на месте
     ctx.save();
     if (g.shake > 0) ctx.translate(rnd(-1, 1) * g.shake * unit * 0.25, rnd(-1, 1) * g.shake * unit * 0.25);
-
-    if (T === 'jumper') {
-      ctx.fillStyle = '#6BBF59';
-      ctx.fillRect(0, groundY(), W, H - groundY());
-    }
 
     // Предметы покачиваются и «дышат», враги шатаются: всё живое
     for (const o of g.objs) {
