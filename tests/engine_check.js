@@ -8,12 +8,13 @@ let failed = 0;
 const ok = (name, cond) => { console.log((cond ? 'PASS ' : 'FAIL ') + name); if (!cond) failed++; };
 
 function makeGame(spec, seed) {
-  const texts = [], ends = [], listeners = {};
+  const texts = [], ends = [], listeners = {}, styles = new Set(), calls = { arc: 0 };
   const ctx = new Proxy({}, {
     get: (t, p) => p === 'fillText' ? (s) => texts.push(String(s))
                  : p === 'measureText' ? (s) => ({ width: String(s).length * 10 })
+                 : p === 'arc' ? () => { calls.arc++; }
                  : () => {},
-    set: () => true,
+    set: (t, p, v) => { if (p === 'fillStyle') styles.add(String(v)); return true; },
   });
   const canvas = { getContext: () => ctx, addEventListener: (t, f) => { listeners[t] = f; }, width: 0, height: 0 };
   let now = 0, cb = null;
@@ -29,7 +30,7 @@ function makeGame(spec, seed) {
   vm.runInContext(code, box);
   win.startGame(spec);
   return {
-    texts, ends,
+    texts, ends, styles, calls,
     run(seconds, onFrame) { for (let i = 0; i < seconds * 60; i++) { now += 1000 / 60; if (onFrame) onFrame(i); const f = cb; cb = null; f(now); } },
     move(x) { listeners.pointermove && listeners.pointermove({ clientX: x }); },
     tap(x) { listeners.pointerdown && listeners.pointerdown({ clientX: x || 400 }); },
@@ -68,5 +69,18 @@ ok('перезапуск после поражения работает', g.ends
 let crashed = false;
 try { const bad = makeGame({ template: 'abc', goal: 'много', hero: 5, enemy: null, lives: -3 }, 1); bad.run(5); } catch (e) { crashed = true; }
 ok('битое описание игры не роняет движок', !crashed);
+
+// 6. «Сочность»: эффекты действительно запускаются
+const bot = makeGame(base({ template: 'collector', goal: 50, lives: 9 }), 5);
+bot.run(60, (i) => bot.move(100 + 600 * (0.5 + 0.5 * Math.sin(i / 40))));
+ok('сбор предмета: всплывает +1', bot.texts.includes('+1'));
+ok('удар: всплывает -1', bot.texts.includes('-1'));
+ok('сбор и удар: появляются частицы', bot.calls.arc > 50);
+ok('удар: красная вспышка', [...bot.styles].some(c => c.indexOf('rgba(255,50,50') === 0));
+const CONFETTI = '#69F0AE';
+const winGame = makeGame(base({ template: 'dodger', goal: 3, lives: 9 }), 3); winGame.run(8);
+const loseGame = makeGame(base({ template: 'collector', goal: 50, lives: 1, enemy: { emoji: '👾', size: 1.5, speed: 2, count: 8 } }), 11); loseGame.run(120);
+ok('победа: конфетти', winGame.styles.has(CONFETTI));
+ok('поражение: без конфетти', !loseGame.styles.has(CONFETTI));
 
 process.exit(failed ? 1 : 0);
