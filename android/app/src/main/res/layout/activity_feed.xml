@@ -6,51 +6,42 @@
     android:background="#163331"
     android:orientation="vertical">
 
-    <LinearLayout
-        android:id="@+id/feedHeader"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/bg_top_hud"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="14dp">
-
-        <TextView
-            android:id="@+id/feedTitle"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="🌍 Игры друзей"
-            android:textColor="#F4FAF8"
-            android:textSize="22sp"
-            android:textStyle="bold" />
-
-        <Button
-            android:id="@+id/refreshButton"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="@drawable/bg_cta_yellow"
-            android:text="🔄"
-            android:textColor="#232012"
-            android:textSize="20sp" />
-    </LinearLayout>
-
-    <TextView
-        android:id="@+id/statusText"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:gravity="center"
-        android:textColor="#B6D4CE"
-        android:textSize="18sp" />
-
-    <ListView
-        android:id="@+id/gamesList"
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
-        android:layout_weight="1"
-        android:divider="@android:color/transparent"
-        android:dividerHeight="10dp"
-        android:paddingHorizontal="14dp" />
+        android:layout_weight="1">
+
+        <!-- Вертикальная лента: листаешь вверх, как в TikTok -->
+        <androidx.viewpager2.widget.ViewPager2
+            android:id="@+id/feedPager"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <TextView
+            android:id="@+id/statusText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:padding="24dp"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/refreshButton"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="14dp"
+            android:layout_marginEnd="22dp"
+            android:contentDescription="Обновить ленту"
+            android:gravity="center"
+            android:text="🔄"
+            android:textSize="20sp" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/dockHost"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
 </LinearLayout>

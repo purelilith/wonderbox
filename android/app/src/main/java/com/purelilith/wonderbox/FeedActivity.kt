@@ -1,121 +1,131 @@
 package com.purelilith.wonderbox
 
+import android.annotation.SuppressLint
 import android.content.Intent
-import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.os.Bundle
-import android.util.Base64
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.BaseAdapter
-import android.widget.Button
-import android.widget.ImageView
-import android.widget.ListView
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
 import org.json.JSONObject
+import kotlin.math.abs
 
+/**
+ * Лента как в TikTok: одна игра на весь экран, листаешь вверх. В карточке сам играет «кусочек геймплея»
+ * (движок в демо-режиме), поверх короткая завлекалка от нейросети. Внизу автор, счётчики, лайк и избранное.
+ * Нажал на карточку: квест открывается (QuestActivity).
+ */
 class FeedActivity : AppCompatActivity() {
 
     class Item(
-        val id: Int,
-        val title: String,
-        val hero: String,
-        val thumb: String?,
-        val author: String,
-        val avatar: String
+        val id: Int, val title: String, val teaser: String, val hero: String,
+        val author: String, val avatar: String, val levels: Int, val plays: Int,
+        var likes: Int, var saves: Int, var liked: Boolean, var saved: Boolean,
+        val preview: String,
     )
 
     private val items = mutableListOf<Item>()
-    private lateinit var adapter: BaseAdapter
+    private lateinit var adapter: FeedAdapter
+    private lateinit var pager: ViewPager2
     private lateinit var statusText: TextView
+    private var loading = false
+    private var exhausted = false
+    private val holders = mutableListOf<FeedAdapter.VH>()
+
+    /** Из квеста вернулись лайк/закладка: обновляем карточку. */
+    private val questLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val d = r.data ?: return@registerForActivityResult
+        val idx = items.indexOfFirst { it.id == d.getIntExtra("id", -1) }
+        if (idx < 0) return@registerForActivityResult
+        val item = items[idx]
+        item.liked = d.getBooleanExtra("liked", item.liked)
+        item.saved = d.getBooleanExtra("saved", item.saved)
+        item.likes = d.getIntExtra("likes", item.likes)
+        item.saves = d.getIntExtra("saves", item.saves)
+        adapter.notifyItemChanged(idx)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_feed)
-
         val theme = AppTheme.current(this)
-        val density = resources.displayMetrics.density
 
-        findViewById<View>(R.id.feedRoot).setBackgroundColor(theme.bgScreen)
-        findViewById<View>(R.id.feedHeader).background =
-            AppTheme.shape(theme.bgHud, theme.border, 1.5f, 18f, density)
-        AppTheme.styleLabel(findViewById(R.id.feedTitle), theme)
-
-        val refreshBtn = findViewById<Button>(R.id.refreshButton)
-        AppTheme.styleCtaButton(refreshBtn, theme, density)
+        val root = findViewById<View>(R.id.feedRoot)
+        root.setBackgroundColor(theme.bgScreen)
+        Ui.fitSystemBars(root)
+        Dock.attach(this, findViewById(R.id.dockHost), Dock.FEED)
 
         statusText = findViewById(R.id.statusText)
         AppTheme.styleLabel(statusText, theme, secondary = true)
-
-        val list = findViewById<ListView>(R.id.gamesList)
-
-        adapter = object : BaseAdapter() {
-            override fun getCount() = items.size
-            override fun getItem(position: Int): Any = items[position]
-            override fun getItemId(position: Int): Long = items[position].id.toLong()
-
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-                val v = convertView ?: layoutInflater.inflate(R.layout.item_game, parent, false)
-                val currentTheme = AppTheme.current(this@FeedActivity)
-                val d = resources.displayMetrics.density
-
-                AppTheme.styleCard(v, currentTheme, d)
-                val titleTv = v.findViewById<TextView>(R.id.gameTitle)
-                val authorTv = v.findViewById<TextView>(R.id.gameAuthor)
-                val badgeTv = v.findViewById<TextView>(R.id.gameBadge)
-                AppTheme.styleLabel(titleTv, currentTheme)
-                AppTheme.styleLabel(authorTv, currentTheme, secondary = true)
-                badgeTv.background = AppTheme.gradientCta(currentTheme, d)
-                badgeTv.setTextColor(currentTheme.onCta)
-
-                val item = items[position]
-                val heroEmoji = v.findViewById<TextView>(R.id.heroEmoji)
-                val heroImage = v.findViewById<ImageView>(R.id.heroImage)
-
-                if (item.thumb != null) {
-                    val bytes = Base64.decode(item.thumb, Base64.DEFAULT)
-                    heroImage.setImageBitmap(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
-                    heroImage.visibility = View.VISIBLE
-                    heroEmoji.visibility = View.GONE
-                } else {
-                    heroEmoji.text = item.hero
-                    heroEmoji.visibility = View.VISIBLE
-                    heroImage.visibility = View.GONE
-                }
-                titleTv.text = item.title
-                authorTv.text = "${item.avatar} ${item.author}"
-                return v
-            }
+        findViewById<TextView>(R.id.refreshButton).apply {
+            background = AppTheme.circle(theme.bgBar, theme.border, 1.5f, resources.displayMetrics.density)
+            setOnClickListener { reload() }
         }
-        list.adapter = adapter
-        list.setOnItemClickListener { _, _, position, _ -> openGame(items[position].id) }
 
-        refreshBtn.setOnClickListener { load() }
-        load()
+        pager = findViewById(R.id.feedPager)
+        pager.orientation = ViewPager2.ORIENTATION_VERTICAL
+        adapter = FeedAdapter()
+        pager.adapter = adapter
+        pager.setPageTransformer { page, pos ->          // соседняя карточка чуть бледнеет и уменьшается
+            page.alpha = 1f - 0.35f * abs(pos).coerceAtMost(1f)
+            val s = 1f - 0.05f * abs(pos).coerceAtMost(1f)
+            page.scaleX = s
+            page.scaleY = s
+        }
+        pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) {
+                if (position >= items.size - 3) load(false)   // подгружаем следующую порцию заранее
+            }
+        })
+        reload()
     }
 
-    private fun load() {
-        statusText.text = "⏳"
-        statusText.visibility = View.VISIBLE
+    override fun onDestroy() {
+        holders.forEach { it.destroy() }
+        super.onDestroy()
+    }
+
+    private fun reload() {
+        exhausted = false
+        load(true)
+    }
+
+    private fun load(fromStart: Boolean) {
+        if (loading || (exhausted && !fromStart)) return
+        loading = true
+        if (fromStart) {
+            statusText.text = "⏳"
+            statusText.visibility = View.VISIBLE
+        }
+        val offset = if (fromStart) 0 else items.size
         Thread {
             val loaded = mutableListOf<Item>()
             var message = ""
             var unauthorized = false
             try {
-                val r = Api.call(this, "GET", "/games?limit=30", null, 15000)
+                val r = Api.call(this, "GET", "/games?limit=20&offset=$offset", null, 15000)
                 if (r.ok) {
                     val arr = JSONObject(r.body).getJSONArray("games")
                     for (i in 0 until arr.length()) {
                         val o = arr.getJSONObject(i)
                         loaded.add(
                             Item(
-                                o.getInt("id"),
-                                o.getString("title"),
-                                o.optString("hero", "🙂"),
-                                if (o.isNull("thumb")) null else o.getString("thumb"),
-                                o.optString("author"),
-                                o.optString("avatar")
+                                id = o.getInt("id"), title = o.getString("title"), teaser = o.optString("teaser"),
+                                hero = o.optString("hero", "🙂"), author = o.optString("author"), avatar = o.optString("avatar"),
+                                levels = o.optInt("levels", 1), plays = o.optInt("plays"),
+                                likes = o.optInt("likes"), saves = o.optInt("saves"),
+                                liked = o.optBoolean("liked"), saved = o.optBoolean("saved"),
+                                preview = o.getJSONObject("preview").toString(),
                             )
                         )
                     }
@@ -124,16 +134,19 @@ class FeedActivity : AppCompatActivity() {
                     message = r.error()
                 }
             } catch (e: Exception) {
-                message = "Нет связи с сервером"
+                message = "Нет связи с сервером 📡"
             }
             runOnUiThread {
+                loading = false
                 if (unauthorized) { Api.relogin(this); return@runOnUiThread }
-                items.clear()
+                if (fromStart) { items.clear(); adapter.notifyDataSetChanged(); pager.setCurrentItem(0, false) }
+                if (loaded.isEmpty() && message.isEmpty()) exhausted = true
+                val start = items.size
                 items.addAll(loaded)
-                adapter.notifyDataSetChanged()
+                adapter.notifyItemRangeInserted(start, loaded.size)
                 statusText.text = when {
-                    message.isNotBlank() -> message
-                    items.isEmpty() -> "Пока пусто. Опубликуй первую игру! 🎮"
+                    message.isNotBlank() && items.isEmpty() -> message
+                    items.isEmpty() -> "Пока пусто. Придумай и опубликуй первый квест! 🎮"
                     else -> ""
                 }
                 statusText.visibility = if (statusText.text.isEmpty()) View.GONE else View.VISIBLE
@@ -141,28 +154,122 @@ class FeedActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun openGame(id: Int) {
-        Toast.makeText(this, "⏳", Toast.LENGTH_SHORT).show()
+    /** Лайк или закладка: сразу меняем на экране, потом сообщаем серверу; не получилось, возвращаем как было. */
+    private fun toggle(item: Item, kind: String, redraw: () -> Unit) {
+        fun flip() {
+            if (kind == "like") { item.liked = !item.liked; item.likes += if (item.liked) 1 else -1 }
+            else { item.saved = !item.saved; item.saves += if (item.saved) 1 else -1 }
+        }
+        flip(); redraw()
         Thread {
-            var gameJson: String? = null
-            var message = ""
-            try {
-                val r = Api.call(this, "GET", "/games/$id", null, 15000)
-                if (r.ok) gameJson = JSONObject(r.body).getJSONObject("game").toString() else message = r.error()
-            } catch (e: Exception) {
-                message = "Нет связи с сервером"
-            }
-            runOnUiThread {
-                if (gameJson != null) {
-                    startActivity(
-                        Intent(this, GameActivity::class.java)
-                            .putExtra("game_json", gameJson)
-                            .putExtra("editable", false)
-                    )
-                } else {
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-                }
+            var ok = false
+            try { ok = Api.call(this, "POST", "/games/${item.id}/$kind", null, 10000).ok } catch (e: Exception) { }
+            if (!ok) runOnUiThread {
+                flip(); redraw()
+                Toast.makeText(this, "Не получилось, попробуй ещё раз 🙂", Toast.LENGTH_SHORT).show()
             }
         }.start()
+    }
+
+    private fun openQuest(item: Item) {
+        questLauncher.launch(Intent(this, QuestActivity::class.java).putExtra("id", item.id))
+    }
+
+    inner class FeedAdapter : RecyclerView.Adapter<FeedAdapter.VH>() {
+
+        inner class VH(v: View) : RecyclerView.ViewHolder(v) {
+            val card: FrameLayout = v.findViewById(R.id.cardFrame)
+            val web: WebView = v.findViewById(R.id.previewWeb)
+            val tap: View = v.findViewById(R.id.tapOverlay)
+            val badge: TextView = v.findViewById(R.id.levelsBadge)
+            val caption: View = v.findViewById(R.id.captionBox)
+            val teaser: TextView = v.findViewById(R.id.teaserText)
+            val hint: TextView = v.findViewById(R.id.playHint)
+            val plays: TextView = v.findViewById(R.id.playsText)
+            val saves: TextView = v.findViewById(R.id.savesText)
+            val likes: TextView = v.findViewById(R.id.likesText)
+            val avatar: TextView = v.findViewById(R.id.authorAvatar)
+            val author: TextView = v.findViewById(R.id.authorName)
+            val title: TextView = v.findViewById(R.id.gameTitle)
+            val play: TextView = v.findViewById(R.id.playButton)
+
+            var item: Item? = null
+            private var loaded = false
+            private var attached = false
+
+            @SuppressLint("SetJavaScriptEnabled")
+            fun setup() {
+                Ui.roundCorners(card, 28f)
+                web.settings.javaScriptEnabled = true
+                web.setBackgroundColor(Color.BLACK)
+                web.isVerticalScrollBarEnabled = false
+                web.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, url: String) { loaded = true; if (attached) runPreview() }
+                }
+                web.loadUrl("file:///android_asset/index.html")
+                holders.add(this)
+            }
+
+            /** Запускает «кусочек геймплея» первого уровня: бот играет сам. */
+            fun runPreview() {
+                val spec = item?.preview ?: return
+                web.evaluateJavascript("startDemo(JSON.parse(${JSONObject.quote(spec)}))", null)
+            }
+
+            fun onAttached() { attached = true; web.onResume(); if (loaded) runPreview() }
+            fun onDetached() { attached = false; web.evaluateJavascript("window.stopGame && window.stopGame()", null); web.onPause() }
+            fun destroy() { (web.parent as? ViewGroup)?.removeView(web); web.destroy() }
+        }
+
+        override fun getItemCount() = items.size
+        override fun getItemId(position: Int) = items[position].id.toLong()
+        init { setHasStableIds(true) }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val vh = VH(LayoutInflater.from(parent.context).inflate(R.layout.item_feed, parent, false))
+            vh.setup()
+            return vh
+        }
+
+        override fun onViewAttachedToWindow(holder: VH) = holder.onAttached()
+        override fun onViewDetachedFromWindow(holder: VH) = holder.onDetached()
+
+        override fun onBindViewHolder(h: VH, position: Int) {
+            val item = items[position]
+            val theme = AppTheme.current(this@FeedActivity)
+            val d = resources.displayMetrics.density
+            val changed = h.item?.id != item.id
+            h.item = item
+
+            h.badge.background = AppTheme.shape(Color.parseColor("#99000000"), null, 0f, 14f, d)
+            h.badge.text = if (item.levels > 1) "🧩 ${item.levels} уровня" else "🎮 1 игра"
+            h.teaser.text = item.teaser.ifBlank { item.title }
+            h.hint.text = "👆 Нажми, чтобы играть"
+            h.title.text = item.title
+            h.title.setTextColor(theme.textPrimary)
+            h.author.text = item.author
+            h.author.setTextColor(theme.textSecondary)
+            h.avatar.text = item.avatar
+            h.avatar.background = AppTheme.shape(theme.lightFill, theme.lightStroke, 2f, 14f, d)
+            h.play.background = AppTheme.gradientCta(theme, d)
+            h.play.setTextColor(theme.onCta)
+
+            h.plays.text = "👁 ${Ui.count(item.plays)}"
+            h.plays.setTextColor(theme.textSecondary)
+            fun redraw() {
+                h.likes.text = "${if (item.liked) "❤️" else "🤍"} ${Ui.count(item.likes)}"
+                h.saves.text = "${if (item.saved) "🔖" else "📑"} ${Ui.count(item.saves)}"
+                h.likes.setTextColor(if (item.liked) theme.titleGold else theme.textPrimary)
+                h.saves.setTextColor(if (item.saved) theme.titleGold else theme.textPrimary)
+            }
+            redraw()
+            h.likes.setOnClickListener { toggle(item, "like") { redraw(); Anim.pop(h.likes, 0.7f, 300) } }
+            h.saves.setOnClickListener { toggle(item, "save") { redraw(); Anim.pop(h.saves, 0.7f, 300) } }
+
+            val open = View.OnClickListener { openQuest(item) }
+            h.tap.setOnClickListener(open)
+            h.play.setOnClickListener(open)
+            if (changed && h.itemView.isAttachedToWindow) h.runPreview()
+        }
     }
 }

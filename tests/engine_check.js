@@ -7,7 +7,7 @@ const code = fs.readFileSync(__dirname + '/../engine/engine.js', 'utf8');
 let failed = 0;
 const ok = (name, cond) => { console.log((cond ? 'PASS ' : 'FAIL ') + name); if (!cond) failed++; };
 
-function makeGame(spec, seed) {
+function makeGame(spec, seed, demo) {
   const texts = [], ends = [], listeners = {}, styles = new Set(), calls = { arc: 0 };
   const ctx = new Proxy({}, {
     get: (t, p) => p === 'fillText' ? (s) => texts.push(String(s))
@@ -15,7 +15,11 @@ function makeGame(spec, seed) {
                  : p === 'arc' ? () => { calls.arc++; }
                  : p === 'createLinearGradient' ? () => ({ addColorStop() {} })
                  : () => {},
-    set: (t, p, v) => { if (p === 'fillStyle') styles.add(String(v)); if (p === 'strokeStyle') styles.add('stroke:' + v); return true; },
+    set: (t, p, v) => {
+      if (p === 'fillStyle') styles.add(String(v));
+      if (p === 'strokeStyle') styles.add('stroke:' + v);
+      return true;
+    },
   });
   const canvas = { getContext: () => ctx, addEventListener: (t, f) => { listeners[t] = f; }, width: 0, height: 0 };
   let now = 0, cb = null;
@@ -29,7 +33,7 @@ function makeGame(spec, seed) {
   vm.createContext(box);
   vm.runInContext(`Math.random = (function(){ let s = ${seed}; return function(){ s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; }; })();`, box);
   vm.runInContext(code, box);
-  win.startGame(spec);
+  win[demo ? 'startDemo' : 'startGame'](spec);
   return {
     texts, ends, styles, calls,
     run(seconds, onFrame) { for (let i = 0; i < seconds * 60; i++) { now += 1000 / 60; if (onFrame) onFrame(i); const f = cb; cb = null; f(now); } },
@@ -102,5 +106,14 @@ ok('«бегун» ночью: тёмная земля', st.has('#2B3A55') && !s
 let bad = false;
 try { const odd = makeGame({ template: 'flyer', background: 'не цвет', hero: { emoji: '🐱' } }, 4); odd.run(5); } catch (e) { bad = true; }
 ok('некорректный цвет фона не роняет движок', !bad);
+
+// 8. Демо для ленты: бот играет сам, ничего не сообщает приложению и не падает ни на одном шаблоне
+for (const template of ['collector', 'jumper', 'dodger', 'flyer']) {
+  let error = null, game;
+  try { game = makeGame(base({ template, lives: 3, goal: 6 }), 5, true); game.run(90); }
+  catch (e) { error = e; }
+  ok(`демо ${template}: 90 секунд без ошибок, приложению ничего не отправлено`, error === null && game.texts.length > 100 && game.ends.length === 0);
+  ok(`демо ${template}: нет финального экрана 🎉/😢`, !game.texts.includes('🎉') && !game.texts.includes('😢'));
+}
 
 process.exit(failed ? 1 : 0);

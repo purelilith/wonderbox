@@ -9,3 +9,5 @@ android/app/build/
 android/local.properties
 android/.idea/
 backend/data.dbpreview/
+data.db
+.pytest_cache/

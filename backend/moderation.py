@@ -114,9 +114,11 @@ def sprite_thumb(data_url: str) -> str:
 
 def validate_quest(q: Quest) -> Optional[str]:
     """Название, вступление и каждый уровень (сюжет, эмодзи) проходят те же правила."""
-    for text in (q.title, q.intro):
+    for text in (q.title, q.intro, q.teaser, q.ending):
         if text and (r := check_text(text)):
             return r
+    if q.trophy and not check_emoji(q.trophy):
+        return "Здесь должны быть настоящие смайлики 🙂"
     for lvl in q.levels:
         if r := validate_spec(lvl):
             return r

@@ -37,16 +37,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var brandSubtitle: TextView
     private lateinit var avatarText: TextView
     private lateinit var profileText: TextView
-    private lateinit var feedButton: View
-    private lateinit var feedLabel: TextView
     private lateinit var promptInput: EditText
     private lateinit var generateButton: Button
     private lateinit var micButton: View
     private lateinit var drawButton: View
-    private lateinit var drawDockButton: View
-    private lateinit var drawLabel: TextView
-    private lateinit var themeCycleButton: View
-    private lateinit var themeLabel: TextView
     private lateinit var heroRow: LinearLayout
     private lateinit var heroPreview: ImageView
     private lateinit var clearHeroButton: Button
@@ -120,16 +114,10 @@ class MainActivity : AppCompatActivity() {
         brandSubtitle = findViewById(R.id.brandSubtitle)
         avatarText = findViewById(R.id.avatarText)
         profileText = findViewById(R.id.profileText)
-        feedButton = findViewById(R.id.feedButton)
-        feedLabel = findViewById(R.id.feedLabel)
         promptInput = findViewById(R.id.promptInput)
         generateButton = findViewById(R.id.generateButton)
         micButton = findViewById(R.id.micButton)
         drawButton = findViewById(R.id.drawButton)
-        drawDockButton = findViewById(R.id.drawDockButton)
-        drawLabel = findViewById(R.id.drawLabel)
-        themeCycleButton = findViewById(R.id.themeCycleButton)
-        themeLabel = findViewById(R.id.themeLabel)
         heroRow = findViewById(R.id.heroRow)
         heroPreview = findViewById(R.id.heroPreview)
         clearHeroButton = findViewById(R.id.clearHeroButton)
@@ -147,11 +135,12 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
-        val openFeed = View.OnClickListener {
-            startActivity(Intent(this, FeedActivity::class.java))
+        Ui.fitSystemBars(rootLayout)
+        Dock.attach(this, findViewById(R.id.dockHost), Dock.HOME)
+        // ☰ в шапке открывает профиль
+        findViewById<View>(R.id.menuHudButton).setOnClickListener {
+            startActivity(Intent(this, ProfileActivity::class.java))
         }
-        feedButton.setOnClickListener(openFeed)
-        findViewById<View>(R.id.menuHudButton).setOnClickListener(openFeed)
 
         generateButton.setOnClickListener {
             val prompt = promptInput.text.toString().trim()
@@ -164,15 +153,6 @@ class MainActivity : AppCompatActivity() {
             drawLauncher.launch(Intent(this, DrawActivity::class.java))
         }
         drawButton.setOnClickListener(openDraw)
-        drawDockButton.setOnClickListener(openDraw)
-
-        themeCycleButton.setOnClickListener {
-            val all = AccentTheme.entries
-            val next = all[(all.indexOf(AppTheme.current(this)) + 1) % all.size]
-            Session.setThemeKey(this, next.key)
-            buildThemeSwitcher()
-            applyTheme()
-        }
 
         clearHeroButton.setOnClickListener {
             heroSprite = null
@@ -215,9 +195,6 @@ class MainActivity : AppCompatActivity() {
         brandTitle.setTextColor(theme.titleGold)
         brandSubtitle.setTextColor(theme.textPrimary)
         profileText.setTextColor(theme.textPrimary)
-        feedLabel.setTextColor(theme.textPrimary)
-        drawLabel.setTextColor(theme.textPrimary)
-        themeLabel.setTextColor(theme.textPrimary)
         AppTheme.styleLabel(statusText, theme, secondary = true)
 
         AppTheme.styleLightInput(promptInput, density)
@@ -225,6 +202,7 @@ class MainActivity : AppCompatActivity() {
         drawButton.background = AppTheme.gradientCta(theme, density)
         drawButton.setPadding(0, 0, 0, 0)
         AppTheme.styleCard(heroRow, theme, density)
+        Dock.attach(this, findViewById(R.id.dockHost), Dock.HOME)
     }
 
     private fun startVoice() {
@@ -318,7 +296,6 @@ class MainActivity : AppCompatActivity() {
         generateButton.isEnabled = !on
         micButton.isEnabled = !on
         drawButton.isEnabled = !on
-        drawDockButton.isEnabled = !on
         handler.removeCallbacks(stepRunnable)
         if (on) {
             val box = LinearLayout(this).apply {

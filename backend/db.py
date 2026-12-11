@@ -41,6 +41,20 @@ def init():
                 thumb TEXT,
                 created_at REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS likes (
+                user_id INTEGER NOT NULL, game_id INTEGER NOT NULL,
+                PRIMARY KEY (user_id, game_id)
+            );
+            CREATE TABLE IF NOT EXISTS saves (
+                user_id INTEGER NOT NULL, game_id INTEGER NOT NULL,
+                PRIMARY KEY (user_id, game_id)
+            );
+            -- один ребёнок = одна запись на квест: started (открыл) и done (прошёл до финала)
+            CREATE TABLE IF NOT EXISTS plays (
+                user_id INTEGER NOT NULL, game_id INTEGER NOT NULL,
+                done INTEGER NOT NULL DEFAULT 0, started_at REAL NOT NULL,
+                PRIMARY KEY (user_id, game_id)
+            );
             """
         )
 
@@ -89,3 +103,83 @@ def get_game(game_id: int):
                FROM games g JOIN users u ON u.id = g.user_id WHERE g.id = ?""",
             (game_id,),
         ).fetchone()
+
+
+# ---------- лента, лайки, избранное, прохождения ----------
+_COUNTS = """
+    (SELECT COUNT(*) FROM likes l WHERE l.game_id = g.id) AS likes,
+    (SELECT COUNT(*) FROM saves s WHERE s.game_id = g.id) AS saves,
+    (SELECT COUNT(*) FROM plays p WHERE p.game_id = g.id) AS plays,
+    EXISTS(SELECT 1 FROM likes l WHERE l.game_id = g.id AND l.user_id = :uid) AS liked,
+    EXISTS(SELECT 1 FROM saves s WHERE s.game_id = g.id AND s.user_id = :uid) AS saved
+"""
+
+
+def feed(uid: int, scope: str, limit: int, offset: int):
+    """scope: all (общая лента) | mine (мои игры) | saved (избранное)."""
+    where = {"all": "1=1", "mine": "g.user_id = :uid",
+             "saved": "g.id IN (SELECT game_id FROM saves WHERE user_id = :uid)"}[scope]
+    with conn() as c:
+        return c.execute(
+            f"""SELECT g.id, g.title, g.template, g.hero_emoji, g.thumb, g.spec, u.nickname, u.avatar, {_COUNTS}
+                FROM games g JOIN users u ON u.id = g.user_id
+                WHERE {where} ORDER BY g.id DESC LIMIT :limit OFFSET :offset""",
+            {"uid": uid, "limit": limit, "offset": offset},
+        ).fetchall()
+
+
+def game_detail(game_id: int, uid: int):
+    with conn() as c:
+        return c.execute(
+            f"""SELECT g.id, g.title, g.spec, g.thumb, u.nickname, u.avatar, {_COUNTS}
+                FROM games g JOIN users u ON u.id = g.user_id WHERE g.id = :gid""",
+            {"uid": uid, "gid": game_id},
+        ).fetchone()
+
+
+def game_exists(game_id: int) -> bool:
+    with conn() as c:
+        return c.execute("SELECT 1 FROM games WHERE id = ?", (game_id,)).fetchone() is not None
+
+
+def toggle(table: str, uid: int, game_id: int) -> bool:
+    """Ставит/снимает лайк или закладку. Возвращает новое состояние (True = стоит)."""
+    assert table in ("likes", "saves")
+    with conn() as c:
+        if c.execute(f"SELECT 1 FROM {table} WHERE user_id = ? AND game_id = ?", (uid, game_id)).fetchone():
+            c.execute(f"DELETE FROM {table} WHERE user_id = ? AND game_id = ?", (uid, game_id))
+            return False
+        c.execute(f"INSERT INTO {table}(user_id, game_id) VALUES (?, ?)", (uid, game_id))
+        return True
+
+
+def count(table: str, game_id: int) -> int:
+    assert table in ("likes", "saves", "plays")
+    with conn() as c:
+        return c.execute(f"SELECT COUNT(*) FROM {table} WHERE game_id = ?", (game_id,)).fetchone()[0]
+
+
+def mark_started(uid: int, game_id: int) -> None:
+    with conn() as c:
+        c.execute("INSERT OR IGNORE INTO plays(user_id, game_id, done, started_at) VALUES (?,?,0,?)",
+                  (uid, game_id, time.time()))
+
+
+def mark_done(uid: int, game_id: int) -> bool:
+    """True, если это ПЕРВОЕ прохождение этого квеста этим ребёнком (за повторы награды нет)."""
+    mark_started(uid, game_id)
+    with conn() as c:
+        cur = c.execute("UPDATE plays SET done = 1 WHERE user_id = ? AND game_id = ? AND done = 0", (uid, game_id))
+        return cur.rowcount > 0
+
+
+def profile_counts(uid: int) -> dict:
+    with conn() as c:
+        one = lambda q: c.execute(q, (uid,)).fetchone()[0]
+        return {
+            "published": one("SELECT COUNT(*) FROM games WHERE user_id = ?"),
+            "played": one("SELECT COUNT(*) FROM plays WHERE user_id = ?"),
+            "completed": one("SELECT COUNT(*) FROM plays WHERE user_id = ? AND done = 1"),
+            "saved": one("SELECT COUNT(*) FROM saves WHERE user_id = ?"),
+            "likes_received": one("SELECT COUNT(*) FROM likes WHERE game_id IN (SELECT id FROM games WHERE user_id = ?)"),
+        }

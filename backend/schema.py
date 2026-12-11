@@ -46,4 +46,7 @@ class Quest(BaseModel):
     """Цепочка из 2-4 мини-игр: прошёл одну — открылась следующая."""
     title: str = Field("Мой квест", max_length=40)
     intro: str = Field("", max_length=180)
+    teaser: str = Field("", max_length=100)   # одна заманчивая фраза для ленты (без спойлеров)
+    ending: str = Field("", max_length=160)   # итог квеста: ради чего всё было
+    trophy: str = Field("🏆", max_length=8)   # эмодзи-награда на финальном экране
     levels: list[GameSpec] = Field(min_length=1, max_length=4)

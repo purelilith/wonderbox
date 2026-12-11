@@ -249,7 +249,8 @@ def fallback_quest(prompt: str, level: str) -> Quest:
     stories = th["stories"]
     levels = [apply_difficulty(base.model_copy(update={"template": kinds[i], "story": stories[i]}, deep=True), level, i)
               for i in range(3)]
-    return Quest(title=base.title, intro=th["intro"], levels=levels)
+    return Quest(title=base.title, intro=th["intro"], teaser=th.get("teaser", themes.DEFAULT["teaser"]),
+                 ending=th.get("ending", themes.DEFAULT["ending"]), trophy=th.get("trophy", "🏆"), levels=levels)
 
 
 TEMPLATES = ("collector", "jumper", "dodger", "flyer")
@@ -313,7 +314,18 @@ def coerce_level(l: dict, i: int = 0, title: str = "Моя игра", base: Opti
 def coerce_quest(raw: dict) -> dict:
     levels = raw.get("levels") if isinstance(raw.get("levels"), list) else []
     out = [coerce_level(l, i, str(raw.get("title") or "Моя игра")) for i, l in enumerate(levels[:4]) if isinstance(l, dict)]
-    return {"title": str(raw.get("title") or "Мой квест")[:40], "intro": str(raw.get("intro") or "")[:180], "levels": out}
+    return {"title": str(raw.get("title") or "Мой квест")[:40], "intro": str(raw.get("intro") or "")[:180],
+            "teaser": str(raw.get("teaser") or "")[:100], "ending": str(raw.get("ending") or "")[:160],
+            "trophy": first_emoji(raw.get("trophy"), "🏆"), "levels": out}
+
+
+def fill_quest_texts(q: Quest) -> Quest:
+    """Лента показывает teaser, финал показывает ending. Если модель их не придумала, берём из intro и сюжета."""
+    if not q.teaser:
+        q.teaser = (q.intro or q.levels[0].story or q.title)[:100]
+    if not q.ending:
+        q.ending = "Ты прошёл весь путь до конца! Приключение «%s» завершено." % q.title[:30]
+    return q
 
 
 def ask_quest(prompt: str, difficulty: str) -> Quest:
@@ -337,6 +349,7 @@ def ask_quest(prompt: str, difficulty: str) -> Quest:
                 apply_difficulty(lvl, difficulty, i)
             for lvl in q.levels[1:]:
                 lvl.hero.emoji = q.levels[0].hero.emoji     # герой один на весь квест
+            fill_quest_texts(q)
             if validate_quest(q):
                 raise ValueError("model produced bad content")
             return q
@@ -504,31 +517,127 @@ def publish(req: PublishRequest, user=Depends(current_user)):
     return {"id": game_id}
 
 
-@app.get("/games")
-def list_games(limit: int = 30, user=Depends(current_user)):
-    rows = db.list_games(max(1, min(limit, 50)))
+LEVEL_STEP = 100   # опыта на один уровень
+
+
+def _preview(spec: dict, thumb: Optional[str]) -> dict:
+    """Первый уровень без тяжёлого рисунка: в ленте крутится «кусочек геймплея». Вместо рисунка миниатюра."""
+    lvl = dict(_as_quest(spec)["levels"][0])
+    hero = dict(lvl.get("hero") or {})
+    hero["sprite"] = ("data:image/png;base64," + thumb) if thumb else None
+    lvl["hero"] = hero
+    return lvl
+
+
+def _feed_item(r) -> dict:
+    spec = json.loads(r["spec"])
+    q = _as_quest(spec)
+    first = q["levels"][0]
+    teaser = (q.get("teaser") or q.get("intro") or first.get("story") or "")[:100]
     return {
-        "games": [
-            {
-                "id": r["id"], "title": r["title"], "template": r["template"],
-                "hero": r["hero_emoji"], "thumb": r["thumb"],
-                "author": r["nickname"], "avatar": r["avatar"],
-            }
-            for r in rows
-        ]
+        "id": r["id"], "title": r["title"], "template": r["template"], "hero": r["hero_emoji"], "thumb": r["thumb"],
+        "author": r["nickname"], "avatar": r["avatar"],
+        "teaser": teaser, "levels": len(q["levels"]), "trophy": q.get("trophy") or "🏆",
+        "likes": r["likes"], "saves": r["saves"], "plays": r["plays"],
+        "liked": bool(r["liked"]), "saved": bool(r["saved"]),
+        "preview": _preview(spec, r["thumb"]),
     }
+
+
+@app.get("/games")
+def list_games(limit: int = 30, offset: int = 0, scope: str = "all", user=Depends(current_user)):
+    if scope not in ("all", "mine", "saved"):
+        raise HTTPException(400, "Неизвестный раздел")
+    rows = db.feed(user["id"], scope, max(1, min(limit, 50)), max(0, offset))
+    return {"games": [_feed_item(r) for r in rows]}
 
 
 @app.get("/games/{game_id}")
 def get_game(game_id: int, user=Depends(current_user)):
-    row = db.get_game(game_id)
+    row = db.game_detail(game_id, user["id"])
     if row is None:
         raise HTTPException(404, "Такой игры нет")
     return {
         "id": row["id"], "title": row["title"],
         "author": row["nickname"], "avatar": row["avatar"],
         "game": _as_quest(json.loads(row["spec"])),   # ключ "game" держит квест (старая игра = квест из 1 уровня)
+        "likes": row["likes"], "saves": row["saves"], "plays": row["plays"],
+        "liked": bool(row["liked"]), "saved": bool(row["saved"]),
     }
+
+
+def _need_game(game_id: int):
+    if not db.game_exists(game_id):
+        raise HTTPException(404, "Такой игры нет")
+
+
+@app.post("/games/{game_id}/like")
+def like_game(game_id: int, user=Depends(current_user)):
+    _need_game(game_id)
+    rate_limit(user["id"], "react", 60)
+    on = db.toggle("likes", user["id"], game_id)
+    return {"liked": on, "likes": db.count("likes", game_id)}
+
+
+@app.post("/games/{game_id}/save")
+def save_game(game_id: int, user=Depends(current_user)):
+    _need_game(game_id)
+    rate_limit(user["id"], "react", 60)
+    on = db.toggle("saves", user["id"], game_id)
+    return {"saved": on, "saves": db.count("saves", game_id)}
+
+
+@app.post("/games/{game_id}/start")
+def start_game(game_id: int, user=Depends(current_user)):
+    """Ребёнок открыл квест: считаем просмотр (один раз на ребёнка)."""
+    _need_game(game_id)
+    db.mark_started(user["id"], game_id)
+    return {"plays": db.count("plays", game_id)}
+
+
+@app.post("/games/{game_id}/finish")
+def finish_game(game_id: int, user=Depends(current_user)):
+    """Квест пройден до финала. Опыт даётся только за первое прохождение."""
+    _need_game(game_id)
+    before = profile_of(user)
+    first_time = db.mark_done(user["id"], game_id)
+    after = profile_of(user)
+    old_ids = {a["id"] for a in before["achievements"] if a["done"]}
+    return {
+        "first_time": first_time,
+        "xp_gained": after["xp"] - before["xp"],
+        "level_up": after["level"] > before["level"],
+        "new_achievements": [a for a in after["achievements"] if a["done"] and a["id"] not in old_ids],
+        "profile": after,
+    }
+
+
+# ---------- профиль: уровень и награды считаются из действий, отдельно ничего хранить не нужно ----------
+ACHIEVEMENTS = [  # (id, значок, название, описание, ключ счётчика, цель)
+    ("first_quest", "🎬", "Первый квест", "Опубликуй свой первый квест", "published", 1),
+    ("author", "✍️", "Автор", "Опубликуй 3 квеста", "published", 3),
+    ("explorer", "🧭", "Исследователь", "Открой 5 чужих квестов", "played", 5),
+    ("winner", "🏆", "Победитель", "Пройди 3 квеста до финала", "completed", 3),
+    ("fan", "💖", "Любимец", "Получи 5 лайков", "likes_received", 5),
+    ("collector", "🔖", "Коллекционер", "Добавь 3 квеста в избранное", "saved", 3),
+]
+
+
+def profile_of(user) -> dict:
+    c = db.profile_counts(user["id"])
+    xp = 40 * c["published"] + 5 * c["played"] + 30 * c["completed"] + 5 * c["likes_received"] + 3 * c["saved"]
+    ach = [{"id": i, "icon": ic, "title": t, "desc": d, "progress": min(c[k], goal), "goal": goal, "done": c[k] >= goal}
+           for i, ic, t, d, k, goal in ACHIEVEMENTS]
+    return {
+        "nickname": user["nickname"], "avatar": user["avatar"],
+        "xp": xp, "level": 1 + xp // LEVEL_STEP, "xp_in_level": xp % LEVEL_STEP, "xp_step": LEVEL_STEP,
+        "counts": c, "achievements": ach,
+    }
+
+
+@app.get("/me")
+def me(user=Depends(current_user)):
+    return profile_of(user)
 
 def _as_quest(spec: dict) -> dict:
     if "levels" in spec:
