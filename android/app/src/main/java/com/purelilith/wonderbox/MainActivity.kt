@@ -161,10 +161,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         Ui.fitSystemBars(findViewById(R.id.mainRoot))
+        (findViewById<android.view.View>(R.id.hintBox) as android.view.ViewGroup).layoutTransition = android.animation.LayoutTransition()
+        listOf(R.id.generateButton, R.id.surpriseCard, R.id.micButton, R.id.drawButton).forEach { Motion.press(findViewById(it)) }
+        Motion.rise(this, listOf(R.id.topHudBar, R.id.promptCapsule, R.id.stepsCard, R.id.surpriseCard, R.id.generateButton).map { findViewById<android.view.View>(it) })
         Dock.attach(this, findViewById(R.id.dockHost), Dock.HOME)
-        findViewById<View>(R.id.menuHudButton).setOnClickListener {
-            startActivity(Intent(this, ProfileActivity::class.java))
-        }
 
         generateButton.setOnClickListener {
             val prompt = promptInput.text.toString().trim()

@@ -6,7 +6,15 @@
     <style name="Theme.Wonder" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:fontFamily">@font/hero</item>
         <item name="fontFamily">@font/hero</item>
+        <item name="android:windowAnimationStyle">@style/WonderAnim</item>
         <item name="android:dialogTheme">@style/Theme.WonderDialog</item>
+    </style>
+
+    <style name="WonderAnim" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/wb_enter</item>
+        <item name="android:activityOpenExitAnimation">@anim/wb_exit</item>
+        <item name="android:activityCloseEnterAnimation">@anim/wb_pop_enter</item>
+        <item name="android:activityCloseExitAnimation">@anim/wb_pop_exit</item>
     </style>
 
     <style name="Theme.WonderDialog" parent="@android:style/Theme.Material.Light.Dialog">
