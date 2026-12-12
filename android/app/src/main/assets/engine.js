@@ -10,6 +10,11 @@
   let cfg = null, g = null, heroImg = null, enemyImg = null, itemImg = null, backImg = null, rafId = 0, last = 0, targetX = 0;
   let pal = null, bgGrad = null;
 
+  // Картинка кнопки «ещё раз» после конца игры. Хочешь свою: замени файл btn_restart.png (рядом с engine.js).
+  // Если файла нет, рисуется смайлик 🔁.
+  const restartImg = new Image();
+  restartImg.src = 'btn_restart.png';
+
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   function resize() {
@@ -554,7 +559,11 @@
       ctx.font = Math.round(unit * 3) + 'px Hero, sans-serif';
       ctx.fillText(g.won ? '🎉' : '😢', W / 2, H / 2 - unit);
       ctx.font = Math.round(unit * 1.5) + 'px Hero, sans-serif';
-      ctx.fillText('🔁', W / 2, H / 2 + unit * 2);
+      if (restartImg.complete && restartImg.naturalWidth > 0) {
+        ctx.drawImage(restartImg, W / 2 - unit * 1.2, H / 2 + unit * 0.8, unit * 2.4, unit * 2.4);
+      } else {
+        ctx.fillText('🔁', W / 2, H / 2 + unit * 2);
+      }
     }
 
     for (const c of g.confetti) {

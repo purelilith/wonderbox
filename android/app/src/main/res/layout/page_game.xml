@@ -3,22 +3,12 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
+    <!-- Игра начинается под верхней панелью (64dp): очки и сердечки не заезжают на ✕ и ⚙️ -->
     <WebView
         android:id="@+id/gameWeb"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-
-    <TextView
-        android:id="@+id/levelChip"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="64dp"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="6dp"
-        android:textColor="#FFFFFF"
-        android:textSize="13sp"
-        android:textStyle="bold" />
+        android:layout_height="match_parent"
+        android:layout_marginTop="64dp" />
 
     <!-- Появляется после победы: ловит нажатия, чтобы игра случайно не началась заново -->
     <FrameLayout
@@ -48,13 +38,15 @@
                 android:textSize="26sp"
                 android:textStyle="bold" />
 
-            <TextView
+            <!-- Своя картинка: замени res/drawable-nodpi/btn_arrow_up.png -->
+            <ImageView
                 android:id="@+id/winArrow"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
                 android:layout_marginTop="10dp"
-                android:text="⬆️"
-                android:textSize="44sp" />
+                android:contentDescription="Свайпни вверх"
+                android:scaleType="fitCenter"
+                android:src="@drawable/btn_arrow_up" />
 
             <TextView
                 android:id="@+id/winHint"

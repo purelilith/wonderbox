@@ -7,16 +7,33 @@
     android:orientation="vertical"
     android:padding="12dp">
 
-    <TextView
-        android:id="@+id/drawTitle"
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:padding="14dp"
-        android:text="✏️ Нарисуй героя"
-        android:textColor="#F4FAF8"
-        android:textSize="22sp"
-        android:textStyle="bold" />
+        android:layout_height="wrap_content">
+
+        <TextView
+            android:id="@+id/drawTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:paddingHorizontal="64dp"
+            android:paddingVertical="14dp"
+            android:text="✏️ Нарисуй героя"
+            android:textColor="#F4FAF8"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <!-- Назад. Своя картинка: замени res/drawable-nodpi/btn_back.png (та же, что на экране игры) -->
+        <ImageView
+            android:id="@+id/backButton"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="start|center_vertical"
+            android:layout_marginStart="10dp"
+            android:contentDescription="Назад"
+            android:scaleType="centerCrop"
+            android:src="@drawable/btn_back" />
+    </FrameLayout>
 
     <LinearLayout
         android:id="@+id/tabRow"

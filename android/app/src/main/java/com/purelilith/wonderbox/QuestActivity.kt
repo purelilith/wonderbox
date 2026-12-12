@@ -13,6 +13,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
@@ -49,7 +50,7 @@ class QuestActivity : AppCompatActivity() {
 
     // Режим автора: квест только что сделан ребёнком. Можно править уровень и отправлять в ленту.
     private var creator = false
-    private lateinit var menuBtn: TextView
+    private lateinit var menuBtn: ImageView
     private var busy = false
     private val history = ArrayDeque<String>()      // снимки квеста для «Вернуть как было»
     private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -83,10 +84,14 @@ class QuestActivity : AppCompatActivity() {
         loadingBox = findViewById(R.id.loadingBox)
         findViewById<TextView>(R.id.loadingText).setTextColor(theme.textPrimary)
         dots = findViewById(R.id.dots)
-        findViewById<TextView>(R.id.closeButton).apply {
-            setTextColor(theme.textPrimary)
-            background = AppTheme.circle(theme.bgBar, theme.border, 1.5f, d)
+        findViewById<ImageView>(R.id.closeButton).apply {
+            Ui.roundCorners(this, 24f)          // фото обрезается в кружок
             setOnClickListener { finish() }
+        }
+        findViewById<ImageView>(R.id.backButton).apply {
+            Ui.roundCorners(this, 24f)
+            // назад = на страницу выше (из игры к истории, из истории к прошлой игре). Вперёд по-прежнему только после победы.
+            setOnClickListener { val p = pager.currentItem; if (p > 0) pager.setCurrentItem(p - 1, true) }
         }
 
         pager = findViewById(R.id.questPager)
@@ -100,15 +105,17 @@ class QuestActivity : AppCompatActivity() {
             page.scaleY = 1f - 0.08f * a
         }
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
-            override fun onPageSelected(position: Int) { applyLock(); updateDots(); holderAt(position)?.onSelected() }
+            override fun onPageSelected(position: Int) {
+                applyLock(); updateDots(); holderAt(position)?.onSelected()
+                findViewById<View>(R.id.backButton).visibility = if (position > 0) View.VISIBLE else View.INVISIBLE
+            }
         })
         loadingBox.visibility = View.VISIBLE
         pager.visibility = View.INVISIBLE
 
         creator = intent.getBooleanExtra("creator", false)
         menuBtn = findViewById(R.id.menuButton)
-        menuBtn.setTextColor(theme.textPrimary)
-        menuBtn.background = AppTheme.circle(theme.bgBar, theme.border, 1.5f, d)
+        Ui.roundCorners(menuBtn, 24f)
         menuBtn.setOnClickListener { if (creator) showMenu() else askRemix() }
         val raw = intent.getStringExtra("game_json")
         gameId = intent.getIntExtra("id", -1)
@@ -252,7 +259,7 @@ class QuestActivity : AppCompatActivity() {
 
     /** ⚙️ у автора, 🔀 у чужого квеста (из ленты, избранного, профиля). Без квеста с сервера кнопки нет. */
     private fun updateMenuButton() {
-        menuBtn.text = if (creator) "⚙️" else "🔀"
+        menuBtn.setImageResource(if (creator) R.drawable.btn_settings else R.drawable.btn_remix)
         menuBtn.contentDescription = if (creator) "Править квест" else "Переделать по-своему"
         menuBtn.visibility = if (creator || gameId >= 0) View.VISIBLE else View.INVISIBLE
     }
@@ -501,7 +508,6 @@ class QuestActivity : AppCompatActivity() {
 
     private inner class GameVH(v: View) : RecyclerView.ViewHolder(v), PageHolder {
         val web: WebView = v.findViewById(R.id.gameWeb)
-        private val chip: TextView = v.findViewById(R.id.levelChip)
         private val overlay: View = v.findViewById(R.id.winOverlay)
         private val winTitle: TextView = v.findViewById(R.id.winTitle)
         private val winArrow: View = v.findViewById(R.id.winArrow)
@@ -536,9 +542,6 @@ class QuestActivity : AppCompatActivity() {
             started = false
             overlay.visibility = View.GONE
             bounce?.cancel()
-            val d = resources.displayMetrics.density
-            chip.background = AppTheme.shape(Color.parseColor("#99000000"), null, 0f, 14f, d)
-            chip.text = "Уровень ${p.level + 1} из ${levels.length()}"
         }
 
         private fun startIfNeeded() {

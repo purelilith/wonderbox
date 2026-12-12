@@ -28,7 +28,7 @@ from themes import theme_for
 
 load_dotenv()
 
-MODEL = os.getenv("GIGACHAT_MODEL", "GigaChat")
+MODEL = os.getenv("GIGACHAT_MODEL", "GigaChat-2")
 VISION_MODEL = os.getenv("GIGACHAT_VISION_MODEL", "GigaChat-2-Pro")   # нужна модель, которая видит картинки
 CREDENTIALS = os.getenv("GIGACHAT_CREDENTIALS")
 SCOPE = os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS")
@@ -169,25 +169,36 @@ def _client(model: str, timeout: float) -> GigaChat:
     )
 
 
+class ModelUnavailable(Exception):
+    """Нейросеть не ответила (сеть, ключ, сертификат, лимит). Это не «ребёнок сказал непонятно»."""
+
+
 def _ask_spec(system_prompt: str, user_text: str, base: Optional[dict] = None) -> GameSpec:
     last_error: Optional[Exception] = None
-    for attempt in range(2):  # одна повторная попытка, если модель выдала мусор
-        with _client(MODEL, 20.0) as giga:
-            reply = giga.chat(
-                Chat(
-                    messages=[
-                        Messages(role=MessagesRole.SYSTEM, content=system_prompt),
-                        Messages(role=MessagesRole.USER, content=user_text),
-                    ],
-                    temperature=0.7 if attempt == 0 else 0.2,
-                    max_tokens=600,
+    for attempt in range(2):  # одна повторная попытка, если модель выдала мусор или запрос сорвался
+        try:
+            with _client(MODEL, 20.0) as giga:
+                reply = giga.chat(
+                    Chat(
+                        messages=[
+                            Messages(role=MessagesRole.SYSTEM, content=system_prompt),
+                            Messages(role=MessagesRole.USER, content=user_text),
+                        ],
+                        temperature=0.7 if attempt == 0 else 0.2,
+                        max_tokens=600,
+                    )
                 )
-            )
+        except Exception as e:
+            last_error = ModelUnavailable(f"{type(e).__name__}: {str(e)[:200]}")
+            print("model call failed, attempt", attempt + 1, last_error)   # настоящая причина видна в логе сервера
+            continue
         try:
             return GameSpec.model_validate(coerce_level(extract_json(reply.choices[0].message.content), 0, "Моя игра", base))
         except Exception as e:
             last_error = e
-            print("bad model answer, attempt", attempt + 1, type(e).__name__)
+            raw = (reply.choices[0].message.content or "")[:200].replace("\n", " ")
+            print("bad model answer, attempt", attempt + 1, type(e).__name__, "| finish:",
+                  getattr(reply.choices[0], "finish_reason", "?"), "| text:", raw)
     raise last_error or ValueError("model failed")
 
 
@@ -208,23 +219,55 @@ def ask_edit(spec: GameSpec, phrase: str) -> GameSpec:
     return new
 
 
+COLORS = {"красн": "#FF8A80", "син": "#81D4FA", "голуб": "#B3E5FC", "зелен": "#A5D6A7", "желт": "#FFF59D",
+          "оранж": "#FFCC80", "розов": "#F8BBD0", "фиолет": "#CE93D8", "сирен": "#CE93D8", "черн": "#263238",
+          "ночн": "#0B1D3A", "бел": "#FAFAFA"}
+
+
 def simple_edit(spec: GameSpec, phrase: str):
-    """Запасная правка без нейросети: понимает несколько простых слов."""
-    t = phrase.lower()
+    """Запасная правка без нейросети: сложность, размер, цвет фона, смена героя/врага/предмета по теме."""
+    t = phrase.lower().replace("ё", "е")
     s = spec.model_copy(deep=True)
+    changed = False
+
     harder = any(w in t for w in ("быстр", "сложн", "трудн", "хардкор", "жестч"))
     easier = any(w in t for w in ("медлен", "легч", "проще", "полегч", "легк"))
     if harder and not easier:
         s.enemy.speed = round(min(3.0, s.enemy.speed * 1.25), 2)
         s.enemy.count = min(8, s.enemy.count + 1)
         s.goal = min(50, s.goal + 2)
+        changed = True
     elif easier and not harder:
         s.enemy.speed = round(max(0.3, s.enemy.speed * 0.8), 2)
         s.enemy.count = max(1, s.enemy.count - 1)
         s.goal = max(3, s.goal - 2)
-    else:
-        return spec, False
-    return s, True
+        changed = True
+
+    if "фон" in t or "небо" in t:
+        for stem, color in COLORS.items():
+            if stem in t:
+                s.background = color
+                changed = True
+                break
+
+    if any(w in t for w in ("больш", "крупн", "побольше")):
+        s.hero.size = min(2.5, round(s.hero.size * 1.25, 2)); changed = True
+    elif any(w in t for w in ("меньш", "маленьк", "поменьше")):
+        s.hero.size = max(0.5, round(s.hero.size * 0.8, 2)); changed = True
+
+    # «другой враг», «пусть будет дракон»: берём героя/врага/предмет из подходящей темы
+    th = theme_for(t)
+    if th is not themes.DEFAULT:
+        who = [("enemy", ("враг", "против", "помех", "монстр", "злодей")),
+               ("hero", ("герой", "персонаж", "игрок", "я буду")),
+               ("collectible", ("предмет", "собира", "лов", "монет", "награ", "приз"))]
+        hit = [k for k, words in who if any(w in t for w in words)]
+        for k in hit or ["hero"]:
+            emoji = {"enemy": th["enemy"], "hero": th["hero"], "collectible": th["item"]}[k]
+            if check_emoji(emoji):
+                getattr(s, k).emoji = emoji
+                changed = True
+    return (s, True) if changed else (spec, False)
 
 
 # ---------- квест из нескольких игр ----------
@@ -579,10 +622,15 @@ def edit(req: EditRequest, user=Depends(current_user)):
                                     message="Давай попробуем сказать по-другому 🙂")
         return GenerateResponse(game=new, fallback=False)
     except Exception as e:
-        print("edit failed:", type(e).__name__)
+        print("edit failed:", type(e).__name__, str(e)[:200])
         new, changed = simple_edit(req.game, phrase)
-        message = "Поменял по-простому 🔧" if changed else "Не получилось поменять. Скажи по-другому 🙂"
-        return GenerateResponse(game=new, fallback=True, message=message, changed=changed)
+        if changed:
+            return GenerateResponse(game=new, fallback=True, message="Поменяла по-простому 🔧", changed=True)
+        if isinstance(e, ModelUnavailable):   # дело не в словах ребёнка: нейросеть не ответила
+            msg = "Нейросеть сейчас не отвечает. Попробуй ещё раз через минутку ⏳"
+        else:
+            msg = "Не получилось поменять. Скажи по-другому 🙂"
+        return GenerateResponse(game=req.game, fallback=True, message=msg, changed=False)
 
 
 class PublishRequest(BaseModel):

@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
@@ -44,6 +45,16 @@ class DrawActivity : AppCompatActivity() {
         val title = findViewById<TextView>(R.id.drawTitle)
         title.background = AppTheme.shape(theme.bgHud, theme.border, 1.5f, 22f, density)
         title.setTextColor(theme.titleGold)
+
+        // Назад: если что-то нарисовано, сначала спрашиваем, чтобы рисунок не пропал случайно
+        findViewById<ImageView>(R.id.backButton).apply {
+            Ui.roundCorners(this, 22f)
+            setOnClickListener {
+                if (sheets.all { it.isEmpty }) finish()
+                else Popup.show(this@DrawActivity, "⬅️ Выйти?", "Рисунки не сохранятся.",
+                    listOf("Выйти" to { finish() }, "Остаться" to {}))
+            }
+        }
 
         // Листы для рисунков: светлая "бумага" с толстой рамкой цвета темы
         val holder = findViewById<FrameLayout>(R.id.sheetHolder)

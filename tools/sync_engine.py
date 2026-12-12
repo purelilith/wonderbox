@@ -8,7 +8,7 @@ dst = root / "android" / "app" / "src" / "main" / "assets"
 dst.mkdir(parents=True, exist_ok=True)
 
 for f in (root / "engine").iterdir():
-    if f.suffix in {".html", ".js", ".json"}:
+    if f.suffix in {".html", ".js", ".json", ".png"}:
         shutil.copy2(f, dst / f.name)
         print("copied", f.name)
 

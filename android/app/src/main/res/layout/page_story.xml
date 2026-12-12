@@ -115,12 +115,14 @@
         android:gravity="center"
         android:orientation="vertical">
 
-        <TextView
+        <!-- Своя картинка: замени res/drawable-nodpi/btn_arrow_up.png -->
+        <ImageView
             android:id="@+id/swipeArrow"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="⬆️"
-            android:textSize="34sp" />
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:contentDescription="Свайпни вверх"
+            android:scaleType="fitCenter"
+            android:src="@drawable/btn_arrow_up" />
 
         <TextView
             android:id="@+id/swipeLabel"
