@@ -186,7 +186,7 @@
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:background="@drawable/bg_prompt_field"
-                android:contentDescription="Нарисованный герой" />
+                android:contentDescription="Мой рисунок" />
 
             <Button
                 android:id="@+id/clearHeroButton"

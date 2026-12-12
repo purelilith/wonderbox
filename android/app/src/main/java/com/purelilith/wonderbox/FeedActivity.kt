@@ -12,7 +12,6 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
@@ -168,7 +167,7 @@ class FeedActivity : AppCompatActivity() {
             try { ok = Api.call(this, "POST", "/games/${item.id}/$kind", null, 10000).ok } catch (e: Exception) { }
             if (!ok) runOnUiThread {
                 flip(); redraw()
-                Toast.makeText(this, "Не получилось, попробуй ещё раз 🙂", Toast.LENGTH_SHORT).show()
+                Popup.toast(this, "Не получилось, попробуй ещё раз 🙂")
             }
         }.start()
     }

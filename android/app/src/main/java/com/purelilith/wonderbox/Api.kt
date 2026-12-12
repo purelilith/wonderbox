@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.widget.EditText
-import androidx.appcompat.app.AlertDialog
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -66,11 +65,9 @@ object Api {
             setText(Session.serverUrl(activity))
             setSingleLine()
         }
-        AlertDialog.Builder(activity)
-            .setTitle("Адрес сервера")
-            .setView(input)
-            .setPositiveButton("OK") { _, _ -> Session.setServerUrl(activity, input.text.toString()) }
-            .setNegativeButton("Отмена", null)
-            .show()
+        Popup.show(activity, "Адрес сервера", input = input, buttons = listOf(
+            "OK" to { Session.setServerUrl(activity, input.text.toString()) },
+            "Отмена" to {}
+        ))
     }
 }

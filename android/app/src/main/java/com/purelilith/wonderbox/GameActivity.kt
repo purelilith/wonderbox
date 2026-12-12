@@ -11,9 +11,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
 import org.json.JSONObject
@@ -93,9 +91,9 @@ class GameActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.textEditButton).setOnClickListener {
             val input = EditText(this).apply { hint = "Например: другой враг"; setSingleLine() }
-            AlertDialog.Builder(this).setTitle("💬 Что поменять в этом уровне?").setView(input)
-                .setPositiveButton("OK") { _, _ -> input.text.toString().trim().takeIf { it.isNotEmpty() }?.let { edit(it) } }
-                .setNegativeButton("Отмена", null).show()
+            Popup.show(this, "💬 Что поменять в этом уровне?", input = input, buttons = listOf(
+                "OK" to { input.text.toString().trim().takeIf { it.isNotEmpty() }?.let { edit(it) }; Unit },
+                "Отмена" to {}))
         }
         findViewById<View>(R.id.voiceEditButton).setOnClickListener {
             val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -121,17 +119,16 @@ class GameActivity : AppCompatActivity() {
         remixButton.visibility = if (editable) View.GONE else View.VISIBLE
     }
 
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+    private fun toast(s: String) = Popup.toast(this, s)
 
     private fun play() {
-        webView.evaluateJavascript("startGame(JSON.parse(${JSONObject.quote(level().toString())}))", null)
+        webView.evaluateJavascript("startGame(JSON.parse(${JSONObject.quote(JSONObject(level().toString()).apply { quest.optJSONObject("art")?.let { put("art", it) } }.toString())}))", null)
     }
 
     /** Заставка перед уровнем: ребёнок читает сюжет и нажимает «Поехали». */
     private fun story(title: String, text: String, button: String = "Поехали! 🚀", then: () -> Unit) {
         if (text.isBlank()) { then(); return }
-        AlertDialog.Builder(this).setTitle(title).setMessage(text).setCancelable(false)
-            .setPositiveButton(button) { _, _ -> then() }.show()
+        Popup.show(this, title, text, listOf(button to then), cancelable = false)
     }
 
     private fun showIntro() {
@@ -148,10 +145,8 @@ class GameActivity : AppCompatActivity() {
             val n = levels.length()
             story("🎉 Уровень пройден! Дальше ${idx + 1}/$n", str(level(), "story").ifBlank { "Что же будет дальше?" }) { play() }
         } else {
-            AlertDialog.Builder(this).setTitle("🏆 Квест пройден!")
-                .setMessage("Ты молодец! Можно сыграть ещё раз или опубликовать свой квест.")
-                .setPositiveButton("Сначала 🔁") { _, _ -> idx = 0; play() }
-                .setNegativeButton("Закрыть", null).show()
+            Popup.show(this, "🏆 Квест пройден!", "Ты молодец! Можно сыграть ещё раз или опубликовать свой квест.",
+                listOf("Сначала 🔁" to { idx = 0; play() }, "Закрыть" to {}))
         }
     }
 

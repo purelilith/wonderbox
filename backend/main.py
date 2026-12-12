@@ -375,6 +375,7 @@ def ask_quest(prompt: str, difficulty: str) -> Quest:
             q = Quest.model_validate(coerce_quest(extract_json(reply.choices[0].message.content)))
             if len(q.levels) < 2:
                 raise ValueError("мало уровней")
+            q.art = None   # рисунки модель выдумывать не должна
             for i, lvl in enumerate(q.levels):
                 lvl.hero.sprite = None
                 apply_difficulty(lvl, difficulty, i)
@@ -526,6 +527,16 @@ class PublishRequest(BaseModel):
     quest: Optional[Quest] = None
 
 
+def check_art(q: Quest) -> None:
+    """Все рисунки должны быть настоящими небольшими PNG."""
+    for drawing in (q.art.model_dump().values() if q.art else []):
+        if drawing:
+            try:
+                sprite_thumb(drawing)
+            except ValueError:
+                raise HTTPException(400, "Рисунок не подходит 🖍")
+
+
 @app.post("/games")
 def publish(req: PublishRequest, user=Depends(current_user)):
     rate_limit(user["id"], "publish", PUBLISH_LIMIT)
@@ -536,10 +547,12 @@ def publish(req: PublishRequest, user=Depends(current_user)):
     if reason:
         raise HTTPException(400, reason)
     first = q.levels[0]
+    check_art(q)
     thumb = None
-    if first.hero.sprite:
+    hero_drawing = (q.art and q.art.hero) or first.hero.sprite
+    if hero_drawing:
         try:
-            thumb = sprite_thumb(first.hero.sprite)
+            thumb = sprite_thumb(hero_drawing)
         except ValueError:
             raise HTTPException(400, "Рисунок героя не подходит 🖍")
     for lvl in q.levels[1:]:   # рисунок героя один на весь квест
@@ -622,6 +635,7 @@ def update_game(game_id: int, req: PublishRequest, user=Depends(current_user)):
         raise HTTPException(400, "Нечего сохранять")
     if reason := validate_quest(q):
         raise HTTPException(400, reason)
+    check_art(q)
     first = q.levels[0]
     for lvl in q.levels[1:]:
         lvl.hero.sprite = first.hero.sprite
@@ -639,6 +653,16 @@ def _preview(spec: dict, thumb: Optional[str]) -> dict:
     hero = dict(lvl.get("hero") or {})
     hero["sprite"] = ("data:image/png;base64," + thumb) if thumb else None
     lvl["hero"] = hero
+    # враг, предмет и фон в ленте тоже показываются, но уменьшенными
+    art = {}
+    for key, side in (("enemy", 96), ("item", 96), ("background", 240)):
+        drawing = (spec.get("art") or {}).get(key)
+        if drawing:
+            try:
+                art[key] = "data:image/png;base64," + sprite_thumb(drawing, side)
+            except ValueError:
+                pass
+    lvl["art"] = art
     return lvl
 
 

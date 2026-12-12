@@ -29,17 +29,31 @@ class DrawView @JvmOverloads constructor(
 
     var color: Int = Color.parseColor("#222222")
     private val brushWidth = 10f * resources.displayMetrics.density   // 10dp -> пиксели
+    var thick = false                                                 // толстая кисть для фона
+    private var paper: Int? = null                                    // цвет заливки листа (для фона)
+
+    var onChange: () -> Unit = {}                                     // сообщить экрану, что рисунок изменился
+
+    val isEmpty: Boolean get() = strokes.isEmpty() && paper == null
+
+    /** 🪣 Закрашивает весь лист выбранным цветом. */
+    fun fill() {
+        paper = color
+        invalidate()
+        onChange()
+    }
 
     private fun newPaint() = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = this@DrawView.color        // слева кисть, справа цвет, выбранный в палитре
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
-        strokeWidth = brushWidth
+        strokeWidth = if (thick) brushWidth * 4 else brushWidth
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        paper?.let { canvas.drawColor(it) }
         for (s in strokes) canvas.drawPath(s.path, s.paint)
     }
 
@@ -60,19 +74,40 @@ class DrawView @JvmOverloads constructor(
                 lastX = e.x; lastY = e.y
                 invalidate()
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> current = null
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { current = null; onChange() }
         }
         return true
     }
 
     fun undo() {
-        if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex)
+        if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) else paper = null
         invalidate()
+        onChange()
     }
 
     fun clear() {
         strokes.clear()
+        paper = null
         invalidate()
+        onChange()
+    }
+
+    /** Весь лист целиком как картинка фона (непрозрачная), длинная сторона = maxSide. */
+    fun exportBackground(maxSide: Int): String? {
+        if (isEmpty || width == 0 || height == 0) return null
+        val k = maxSide.toFloat() / maxOf(width, height)
+        val bmp = Bitmap.createBitmap((width * k).toInt(), (height * k).toInt(), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.scale(k, k)
+        canvas.drawColor(paper ?: Color.parseColor("#F7F4EA"))
+        for (s in strokes) canvas.drawPath(s.path, s.paint)
+        return toDataUrl(bmp)
+    }
+
+    private fun toDataUrl(bmp: Bitmap): String {
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        return "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }
 
     /**
@@ -91,7 +126,8 @@ class DrawView @JvmOverloads constructor(
             s.path.computeBounds(r, true)
             if (first) { box.set(r); first = false } else box.union(r)
         }
-        box.inset(-brushWidth * 1.5f, -brushWidth * 1.5f)   // запас под толщину линии и обводку
+        val margin = strokes.maxOf { it.paint.strokeWidth } / 2 + brushWidth
+        box.inset(-margin, -margin)   // запас под толщину линии и обводку
         val side = maxOf(box.width(), box.height())
 
         // 2. Пустая прозрачная картинка и холст для рисования на ней
@@ -115,8 +151,6 @@ class DrawView @JvmOverloads constructor(
         for (s in strokes) canvas.drawPath(s.path, s.paint)
 
         // 4. Сжимаем в PNG и кодируем в текст (base64)
-        val out = ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-        return "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        return toDataUrl(bmp)
     }
 }

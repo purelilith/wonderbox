@@ -237,7 +237,7 @@ class StudioActivity : AppCompatActivity() {
 
     // ---------- мелкие помощники ----------
     private fun p(v: Int) = (v * d).toInt()
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+    private fun toast(s: String) = Popup.toast(this, s)
 
     private fun label(s: String, size: Float, bold: Boolean, color: Int) = TextView(this).apply {
         text = s; textSize = size; setTextColor(color); if (bold) typeface = Typeface.DEFAULT_BOLD

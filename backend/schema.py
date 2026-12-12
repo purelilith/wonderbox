@@ -58,6 +58,21 @@ class Fork(BaseModel):
     b: ForkOption
 
 
+class Art(BaseModel):
+    """Рисунки ребёнка, общие для всех уровней квеста."""
+    hero: Optional[str] = None
+    enemy: Optional[str] = None
+    item: Optional[str] = None
+    background: Optional[str] = None
+
+    @field_validator("hero", "enemy", "item", "background")
+    @classmethod
+    def small_png(cls, v):
+        if v is not None and (not v.startswith("data:image/png;base64,") or len(v) > 80_000):
+            raise ValueError("art must be a small PNG data URL")
+        return v
+
+
 class Quest(BaseModel):
     """Цепочка из 2-4 мини-игр: прошёл одну — открылась следующая."""
     title: str = Field("Мой квест", max_length=40)
@@ -68,3 +83,4 @@ class Quest(BaseModel):
     forks: list[Fork] = Field(default_factory=list, max_length=3)   # развилка i стоит перед уровнем i+1
     bad_ending: str = Field("", max_length=160)                      # грустная концовка при неудачных выборах
     levels: list[GameSpec] = Field(min_length=1, max_length=4)
+    art: Optional[Art] = None

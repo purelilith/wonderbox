@@ -7,7 +7,7 @@
   const ctx = canvas.getContext('2d');
 
   let W = 0, H = 0, unit = 0;
-  let cfg = null, g = null, heroImg = null, rafId = 0, last = 0, targetX = 0;
+  let cfg = null, g = null, heroImg = null, enemyImg = null, itemImg = null, backImg = null, rafId = 0, last = 0, targetX = 0;
   let pal = null, bgGrad = null;
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -24,6 +24,9 @@
   // ---------- 1. Проверка описания игры ----------
   function normalize(raw) {
     raw = raw || {};
+    // рисунки ребёнка: принимаем только картинки, записанные прямо в данных
+    const art = raw.art || {};
+    const pic = (v) => (typeof v === 'string' && v.indexOf('data:image/') === 0) ? v : null;
     const hero = raw.hero || {}, item = raw.collectible || {}, enemy = raw.enemy || {};
     const num = (v, d, lo, hi) => { v = Number(v); if (!isFinite(v)) v = d; return clamp(v, lo, hi); };
     const str = (v, d) => (typeof v === 'string' && v.length ? v.slice(0, 40) : d);
@@ -35,12 +38,14 @@
       lives: Math.round(num(raw.lives, 3, 1, 9)),
       hero: {
         emoji: str(hero.emoji, '🐱'),
-        sprite: (typeof hero.sprite === 'string' && hero.sprite.indexOf('data:image/') === 0) ? hero.sprite : null,
+        sprite: pic(art.hero) || pic(hero.sprite),
         size: num(hero.size, 1, 0.5, 2.5),
         speed: num(hero.speed, 1, 0.3, 3)
       },
-      collectible: { emoji: str(item.emoji, '⭐'), size: num(item.size, 1, 0.5, 2.5) },
+      backdrop: pic(art.background),
+      collectible: { sprite: pic(art.item), emoji: str(item.emoji, '⭐'), size: num(item.size, 1, 0.5, 2.5) },
       enemy: {
+        sprite: pic(art.enemy),
         emoji: str(enemy.emoji, '👾'),
         size: num(enemy.size, 1, 0.5, 2.5),
         speed: num(enemy.speed, 1, 0.3, 3),
@@ -55,8 +60,11 @@
     cfg.demo = !!demo;
     cfg.scene = pickScene(cfg);
     pal = palette(cfg.background, cfg.scene);
-    heroImg = null;
-    if (cfg.hero.sprite) { heroImg = new Image(); heroImg.src = cfg.hero.sprite; }
+    const load = (src) => { if (!src) return null; const i = new Image(); i.src = src; return i; };
+    heroImg = load(cfg.hero.sprite);
+    enemyImg = load(cfg.enemy.sprite);
+    itemImg = load(cfg.collectible.sprite);
+    backImg = load(cfg.backdrop);
     resize();
     reset();
     cancelAnimationFrame(rafId);
@@ -409,6 +417,14 @@
   }
 
   function drawBackdrop() {
+    // свой фон: растягиваем на весь экран без искажений (лишнее обрезается)
+    if (backImg && backImg.complete && backImg.naturalWidth > 0) {
+      const k = Math.max(W / backImg.naturalWidth, H / backImg.naturalHeight);
+      const bw = backImg.naturalWidth * k, bh = backImg.naturalHeight * k;
+      ctx.drawImage(backImg, (W - bw) / 2, (H - bh) / 2, bw, bh);
+      if (cfg.template === 'jumper') drawGround();   // чтобы было видно, где пол
+      return;
+    }
     if (!bgGrad) {
       bgGrad = ctx.createLinearGradient(0, 0, 0, H);
       bgGrad.addColorStop(0, toCss(pal.top));
@@ -462,7 +478,7 @@
       const spec = o.kind === 'enemy' ? cfg.enemy : cfg.collectible;
       const k = Math.sin(g.clock * (o.kind === 'item' ? 6 : 4) + o.phase);
       shadow(o.x, o.y + o.r * 0.95, o.r, 0.8);
-      drawSprite(spec.emoji, null, o.x, o.y, o.r, o.kind === 'item'
+      drawSprite(spec.emoji, o.kind === 'enemy' ? enemyImg : itemImg, o.x, o.y, o.r, o.kind === 'item'
         ? { sx: 1 + 0.08 * k, sy: 1 - 0.08 * k, rot: k * 0.12 }
         : { rot: k * 0.15 });
     }
@@ -512,6 +528,10 @@
       ctx.fillRect(0, 0, W, H);
     }
 
+    if (cfg.backdrop) {                 // на тёмном рисунке счёт должен остаться виден
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.fillRect(0, 0, W, unit * 1.3);
+    }
     ctx.fillStyle = '#222';
     ctx.font = Math.round(unit * 0.7) + 'px sans-serif';
     ctx.textAlign = 'left';

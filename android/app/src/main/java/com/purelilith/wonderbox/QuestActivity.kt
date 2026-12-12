@@ -15,9 +15,7 @@ import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
@@ -115,6 +113,7 @@ class QuestActivity : AppCompatActivity() {
         val raw = intent.getStringExtra("game_json")
         gameId = intent.getIntExtra("id", -1)
         if (raw != null) { quest = normalize(JSONObject(raw)); begin() } else fetch()
+        intent.getStringExtra("notice")?.let { n -> window.decorView.post { toast(n) } }
     }
 
     private fun normalize(j: JSONObject): JSONObject {
@@ -232,13 +231,13 @@ class QuestActivity : AppCompatActivity() {
             try { ok = Api.call(this, "POST", "/games/$gameId/$kind", null, 10000).ok } catch (e: Exception) { }
             if (!ok) runOnUiThread {
                 if (kind == "like") { liked = !liked; likes += if (liked) 1 else -1 } else { saved = !saved; saves += if (saved) 1 else -1 }
-                redraw(); Toast.makeText(this, "Не получилось, попробуй ещё раз 🙂", Toast.LENGTH_SHORT).show()
+                redraw(); toast("Не получилось, попробуй ещё раз 🙂")
             }
         }.start()
     }
 
     // ---------- режим автора: правки уровня и публикация ----------
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+    private fun toast(s: String) = Popup.toast(this, s)
 
     /** Уровень, на котором сейчас ребёнок (для предыстории и игры это один и тот же номер). */
     private fun curLevel(): Int = (pages.getOrNull(pager.currentItem)?.level ?: 0).coerceAtMost(levels.length() - 1)
@@ -261,25 +260,24 @@ class QuestActivity : AppCompatActivity() {
     /** Ремикс: делаем свою копию. Оригинал не меняется, лайки и прохождения копии отдельные, в ленту она уйдёт как квест автора-ремиксера. */
     private fun askRemix() {
         if (quest.optJSONArray("levels") == null) return
-        AlertDialog.Builder(this).setTitle("🔀 Переделать по-своему?")
-            .setMessage("Это будет твоя копия: меняй героев, сюжет и сложность, а потом отправь в ленту как свой квест. Оригинал не изменится.")
-            .setPositiveButton("Переделать") { _, _ ->
+        Popup.show(this, "🔀 Переделать по-своему?",
+            "Это будет твоя копия: меняй героев, сюжет и сложность, а потом отправь в ленту как свой квест. Оригинал не изменится.",
+            listOf("Переделать" to {
                 creator = true
                 gameId = -1
                 liked = false; saved = false; history.clear()
                 updateMenuButton()
                 adapter.notifyDataSetChanged()
                 toast("Теперь это твоя копия 🔀 Нажми ⚙️, чтобы менять")
-            }
-            .setNegativeButton("Не надо", null).show()
+            }, "Не надо" to {}))
     }
 
     private fun showMenu() {
         val items = arrayOf("🐢 Сделать легче", "🚀 Сделать сложнее", "💬 Изменить словами", "🎤 Изменить голосом", "↩️ Вернуть как было", "📤 Отправить в ленту")
-        AlertDialog.Builder(this).setTitle("⚙️ Что сделать с уровнем ${curLevel() + 1}?")
-            .setItems(items) { _, i ->
-                when (i) { 0 -> tweak(false); 1 -> tweak(true); 2 -> askText(); 3 -> askVoice(); 4 -> undo(); else -> publish() }
-            }.setNegativeButton("Закрыть", null).show()
+        val actions: List<Pair<String, () -> Unit>> = items.mapIndexed { i, label ->
+            label to { when (i) { 0 -> tweak(false); 1 -> tweak(true); 2 -> askText(); 3 -> askVoice(); 4 -> undo(); else -> publish() } }
+        }
+        Popup.show(this, "⚙️ Что сделать с уровнем ${curLevel() + 1}?", buttons = actions + ("Закрыть" to {}))
     }
 
     /** Легче/сложнее: меняет числа сразу, без сервера и нейросети. */
@@ -308,9 +306,9 @@ class QuestActivity : AppCompatActivity() {
 
     private fun askText() {
         val input = EditText(this).apply { hint = "Например: другой враг"; setSingleLine() }
-        AlertDialog.Builder(this).setTitle("💬 Что поменять в этом уровне?").setView(input)
-            .setPositiveButton("Поменять") { _, _ -> input.text.toString().trim().takeIf { it.isNotEmpty() }?.let { editLevel(it) } }
-            .setNegativeButton("Отмена", null).show()
+        Popup.show(this, "💬 Что поменять в этом уровне?", input = input, buttons = listOf(
+            "Поменять" to { input.text.toString().trim().takeIf { it.isNotEmpty() }?.let { editLevel(it) }; Unit },
+            "Отмена" to {}))
     }
 
     private fun askVoice() {
@@ -545,7 +543,8 @@ class QuestActivity : AppCompatActivity() {
             val lv = levelSpec(level)
             curStartLives = lv.optInt("lives", 3)
             statLives = -1
-            val spec = lv.toString()
+            // рисунки лежат один раз на весь квест: подкладываем их в уровень перед запуском
+            val spec = JSONObject(lv.toString()).apply { quest.optJSONObject("art")?.let { put("art", it) } }.toString()
             web.evaluateJavascript("startGame(JSON.parse(${JSONObject.quote(spec)}))", null)
         }
 

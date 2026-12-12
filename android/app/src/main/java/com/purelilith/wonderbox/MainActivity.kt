@@ -17,7 +17,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
@@ -48,10 +47,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var progress: ProgressBar
     private lateinit var themeRow: LinearLayout
 
-    private var heroSprite: String? = null
+    private var art = JSONObject()                          // рисунки ребёнка: hero, enemy, item, background
     private var lastMessage: String? = null
     private var lastBlocked = false
-    private var loadingDialog: androidx.appcompat.app.AlertDialog? = null
+    private var loadingDialog: android.app.Dialog? = null
     private var loadingText: TextView? = null
     private var difficulty = "normal"                       // easy | normal | hard
     private val picked = mutableMapOf<String, String>()     // выбранные подсказки: тема / герой / цель
@@ -78,7 +77,9 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == RESULT_OK) {
-            heroSprite = result.data?.getStringExtra("sprite")
+            // новые рисунки заменяют старые, пустые вкладки ничего не стирают
+            val fresh = JSONObject(result.data?.getStringExtra("art") ?: "{}")
+            fresh.keys().forEach { art.put(it, fresh.getString(it)) }
             showHeroPreview()
         }
     }
@@ -144,7 +145,7 @@ class MainActivity : AppCompatActivity() {
 
         generateButton.setOnClickListener {
             val prompt = promptInput.text.toString().trim()
-            if (prompt.isNotEmpty() || heroSprite != null) generate(prompt)
+            if (prompt.isNotEmpty() || art.length() > 0) generate(prompt)
         }
 
         micButton.setOnClickListener { startVoice() }
@@ -155,7 +156,7 @@ class MainActivity : AppCompatActivity() {
         drawButton.setOnClickListener(openDraw)
 
         clearHeroButton.setOnClickListener {
-            heroSprite = null
+            art = JSONObject()
             showHeroPreview()
         }
 
@@ -214,12 +215,12 @@ class MainActivity : AppCompatActivity() {
         try {
             voiceLauncher.launch(intent)
         } catch (e: ActivityNotFoundException) {
-            Toast.makeText(this, "На этом телефоне нет голосового ввода", Toast.LENGTH_LONG).show()
+            Popup.toast(this, "На этом телефоне нет голосового ввода")
         }
     }
 
     private fun showHeroPreview() {
-        val sprite = heroSprite
+        val sprite = listOf("hero", "enemy", "item", "background").map { art.optString(it) }.firstOrNull { it.isNotEmpty() }
         if (sprite == null) {
             heroRow.visibility = View.GONE
             return
@@ -246,17 +247,16 @@ class MainActivity : AppCompatActivity() {
                 isFallback = true
                 assets.open("stub_game.json").bufferedReader().use { it.readText() }
             }
-            val finalJson = gameJson?.let { withSprite(it) }
+            val finalJson = gameJson?.let { withArt(it) }
             runOnUiThread {
                 setLoading(false)
                 if (authFailed) {                        // сервер не узнал ребёнка: на экран входа, игру не открываем
                     Api.relogin(this)
                     return@runOnUiThread
                 }
-                if (isFallback) {
-                    Toast.makeText(this, "Нет связи 📡 Вот игра на запас", Toast.LENGTH_SHORT).show()
-                }
-                lastMessage?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show(); lastMessage = null }
+                val notice = lastMessage ?: if (isFallback) "Нет связи 📡 Вот игра на запас" else null
+                lastMessage = null
+                if (lastBlocked || finalJson == null) notice?.let { Popup.toast(this, it) }
                 if (lastBlocked) {                       // неподходящая просьба: игру не открываем
                     lastBlocked = false
                     promptInput.setText("")
@@ -264,7 +264,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (finalJson != null) {
                     clearForm()
-                    openGame(finalJson)
+                    openGame(finalJson, notice)
                 }
             }
         }.start()
@@ -273,7 +273,7 @@ class MainActivity : AppCompatActivity() {
     /** Квест из 3 мини-игр от сервера (с токеном). Сбой -> исключение -> запасной шаблон. */
     private fun requestGame(prompt: String): String {
         val body = JSONObject().put("prompt", prompt).put("difficulty", difficulty)
-        heroSprite?.let { body.put("sprite", it) }
+        art.optString("hero").takeIf { it.isNotEmpty() }?.let { body.put("sprite", it) }
         // сервер ждёт модель до 2 x 30 с, поэтому приложение ждёт дольше: 75 с
         val r = Api.call(this, "POST", "/quest", body, 75000)
         if (r.code == 401) throw AuthException()
@@ -284,12 +284,10 @@ class MainActivity : AppCompatActivity() {
         return j.getJSONObject("game").toString()
     }
 
-    private fun withSprite(gameJson: String): String {
-        val sprite = heroSprite ?: return gameJson
-        val root = JSONObject(gameJson)
-        val targets = root.optJSONArray("levels")?.let { arr -> (0 until arr.length()).map { arr.getJSONObject(it) } } ?: listOf(root)
-        for (g in targets) (g.optJSONObject("hero") ?: JSONObject().also { g.put("hero", it) }).put("sprite", sprite)
-        return root.toString()
+    /** Рисунки кладутся в квест один раз (не в каждый уровень), чтобы игра не была слишком тяжёлой. */
+    private fun withArt(gameJson: String): String {
+        if (art.length() == 0) return gameJson
+        return JSONObject(gameJson).put("art", art).toString()
     }
 
     private fun setLoading(on: Boolean) {
@@ -298,13 +296,9 @@ class MainActivity : AppCompatActivity() {
         drawButton.isEnabled = !on
         handler.removeCallbacks(stepRunnable)
         if (on) {
-            val box = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER; setPadding(60, 60, 60, 60)
-            }
-            val t = TextView(this).apply { textSize = 20f; gravity = android.view.Gravity.CENTER; text = steps[0]; setPadding(0, 30, 0, 0) }
-            box.addView(ProgressBar(this)); box.addView(t)
-            loadingText = t
-            loadingDialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(box).setCancelable(false).show()
+            val (dialog, label) = Popup.loading(this, steps[0])
+            loadingDialog = dialog
+            loadingText = label
             stepIndex = 0
             handler.post(stepRunnable)
         } else {
@@ -316,7 +310,7 @@ class MainActivity : AppCompatActivity() {
     private fun clearForm() {
         promptInput.setText("")
         picked.clear()
-        heroSprite = null
+        art = JSONObject()
         showHeroPreview()
         rebuildHints()
     }
@@ -484,7 +478,7 @@ class MainActivity : AppCompatActivity() {
         rebuildHints()
     }
 
-    private fun openGame(gameJson: String) {
-        startActivity(Intent(this, QuestActivity::class.java).putExtra("game_json", gameJson).putExtra("creator", true))
+    private fun openGame(gameJson: String, notice: String?) {
+        startActivity(Intent(this, QuestActivity::class.java).putExtra("game_json", gameJson).putExtra("creator", true).putExtra("notice", notice))
     }
 }

@@ -89,7 +89,7 @@ def validate_spec(spec: GameSpec) -> Optional[str]:
     return None
 
 
-def sprite_thumb(data_url: str) -> str:
+def sprite_thumb(data_url: str, side: int = 96) -> str:
     """Проверяет, что рисунок это настоящий небольшой PNG, и делает миниатюру 96x96 (base64).
     Если что-то не так, бросает ValueError."""
     prefix = "data:image/png;base64,"
@@ -103,7 +103,7 @@ def sprite_thumb(data_url: str) -> str:
         if img.format != "PNG" or img.width > 512 or img.height > 512:
             raise ValueError("bad image size")
         thumb = img.convert("RGBA")
-        thumb.thumbnail((96, 96))
+        thumb.thumbnail((side, side))
         out = io.BytesIO()
         thumb.save(out, format="PNG")
         return base64.b64encode(out.getvalue()).decode()
