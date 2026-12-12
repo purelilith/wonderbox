@@ -2,41 +2,53 @@ package com.purelilith.wonderbox
 
 import android.app.Activity
 import android.content.Intent
-import android.graphics.Typeface
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Студия: выбрать свой квест, править название/описание/сюжет руками или голосом, сохранить. Вся вёрстка в коде. */
+/**
+ * Студия: выбрать свой квест, поменять название, описание и сюжет руками или голосом, сохранить.
+ * Рядом с каждым текстовым полем есть 🎤. Вся вёрстка собирается в коде.
+ * Картинка в заголовке: res/drawable-nodpi/ic_studio.png (замени файл, и она поменяется).
+ * Картинка микрофона: res/drawable-nodpi/ic_mic.png (та же, что на главном экране).
+ */
 class StudioActivity : AppCompatActivity() {
 
     private val t by lazy { AppTheme.current(this) }
     private val d by lazy { resources.displayMetrics.density }
 
+    private lateinit var scroll: ScrollView
     private lateinit var chips: LinearLayout
     private lateinit var editor: LinearLayout
     private lateinit var fields: LinearLayout
     private lateinit var cmd: EditText
     private lateinit var status: TextView
     private lateinit var speedLabel: TextView
+    private lateinit var actionBar: LinearLayout
 
     private var gameId = -1
     private var quest = JSONObject()
     private val history = ArrayDeque<String>()
     private var busy = false
+    private val chipViews = HashMap<Int, TextView>()
+    private val boxes = mutableListOf<Pair<String, EditText>>()   // ключ -> поле; "levels.N" для сюжета уровня
+    private var voiceTarget: EditText? = null
 
     private val voice = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        if (r.resultCode == Activity.RESULT_OK) {
-            r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-                ?.takeIf { it.isNotBlank() }?.let { cmd.setText(it); apply(it) }
+        val target = voiceTarget
+        voiceTarget = null
+        if (r.resultCode == Activity.RESULT_OK && target != null) {
+            val text = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
+            if (!text.isNullOrEmpty()) onVoice(target, text)
         }
     }
 
@@ -47,64 +59,93 @@ class StudioActivity : AppCompatActivity() {
         AppTheme.applyWallpaper(this)
         Ui.fitSystemBars(root)
 
-        val scroll = ScrollView(this).apply { isFillViewport = true }
+        scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(p(16), p(12), p(16), p(12)) }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(p(14), p(10), p(14), p(16)) }
         scroll.addView(col)
 
-        col.addView(label("✏️ Студия", 24f, true, t.titleGold))
-        col.addView(label("Выбери свой квест и поменяй его словами или голосом", 13f, false, t.textSecondary))
+        // ---------- шапка: картинка + название ----------
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.ic_studio)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Студия"
+        }
+        head.addView(logo, LinearLayout.LayoutParams(p(64), p(64)))
+        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(p(10), 0, 0, 0) }
+        titles.addView(label("Студия", 30f, true, t.titleGold))
+        titles.addView(label("Меняй свои квесты словами или голосом", 14f, false, t.textSecondary))
+        head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
+        col.addView(head)
+        logo.post { Anim.pop(logo, 0.4f, 700) }
 
-        chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, p(10), 0, p(10)) }
+        // ---------- мои квесты ----------
+        col.addView(label("Мои квесты", 15f, true, t.textPrimary).apply { setPadding(p(2), p(14), 0, p(6)) })
+        chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         col.addView(HorizontalScrollView(this).apply { addView(chips); isHorizontalScrollBarEnabled = false })
 
-        status = label("", 14f, false, t.textSecondary).apply { gravity = Gravity.CENTER; setPadding(0, p(20), 0, p(20)) }
-        col.addView(status)
+        status = label("", 15f, false, t.textSecondary).apply {
+            gravity = Gravity.CENTER
+            setPadding(p(16), p(18), p(16), p(18))
+            background = AppTheme.shape(t.bgBar, t.border, 1.5f, 20f, d)
+            visibility = View.GONE
+        }
+        col.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = p(12) })
 
         editor = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         col.addView(editor)
-        editor.setPadding(p(14), p(14), p(14), p(14))
-        editor.background = AppTheme.shape(t.bgBar, t.border, 1.5f, 18f, d)
 
-        // --- командная строка: текст + 🎤 + ✨ ---
-        editor.addView(label("🎙 Что поменять?", 15f, true, t.textPrimary))
+        // ---------- карточка: что поменять (текст или голос) ----------
+        val askCard = card()
+        askCard.addView(sectionTitle("🪄", "Что поменять?"))
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        cmd = input("Например: сделай сюжет про космос", false)
-        bar.addView(cmd, LinearLayout.LayoutParams(0, -2, 1f))
-        bar.addView(btn("🎤", tile = R.drawable.bg_tile_blue) {
-            val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Что поменять в квесте?")
+        cmd = input("Например: сделай сюжет про космос", false).apply {
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            setOnEditorActionListener { _, action, _ ->
+                if (action == EditorInfo.IME_ACTION_SEND || action == EditorInfo.IME_ACTION_DONE) { submitCommand(); true } else false
             }
-            try { voice.launch(i) } catch (e: Exception) { toast("Голос не поддерживается на этом телефоне") }
-        }, LinearLayout.LayoutParams(p(52), p(48)).apply { leftMargin = p(6) })
-        bar.addView(btn("✨", tile = R.drawable.bg_tile_orange) { cmd.text.toString().trim().takeIf { it.isNotEmpty() }?.let { apply(it) } },
-            LinearLayout.LayoutParams(p(52), p(48)).apply { leftMargin = p(6) })
-        editor.addView(bar)
+        }
+        bar.addView(cmd, LinearLayout.LayoutParams(0, -2, 1f))
+        bar.addView(mic(cmd, "Что поменять в квесте?"), LinearLayout.LayoutParams(p(52), p(52)).apply { leftMargin = p(8) })
+        askCard.addView(bar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = p(8) })
+        askCard.addView(label("Напиши и нажми ➤ на клавиатуре или просто скажи голосом 🎤", 12f, false, t.textSecondary).apply { setPadding(p(2), p(6), 0, p(2)) })
 
-        val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, p(8), 0, p(4)) }
+        val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, p(8), 0, 0) }
         quick.addView(chip("🎲 Название и описание") { apply("Придумай новое весёлое название и короткое описание для ленты") })
         quick.addView(chip("📖 Новый сюжет") { apply("Придумай новый интересный сюжет для всех уровней, вступления и финала") })
         quick.addView(chip("🦸 Другие герои") { apply("Поменяй героя, врага и предмет на других, подходящих к сюжету") })
-        editor.addView(HorizontalScrollView(this).apply { addView(quick); isHorizontalScrollBarEnabled = false })
+        askCard.addView(HorizontalScrollView(this).apply { addView(quick); isHorizontalScrollBarEnabled = false })
+        editor.addView(askCard)
 
-        // --- сложность: скорость врагов во всех уровнях ---
-        editor.addView(label("⚡ Сложность (скорость)", 15f, true, t.textPrimary).apply { setPadding(0, p(12), 0, p(4)) })
+        // ---------- карточка: сложность ----------
+        val speedCard = card()
+        speedCard.addView(sectionTitle("⚡", "Сложность (скорость врагов)"))
         val sp = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        sp.addView(btn("🐢 Медленнее") { changeSpeed(0.8) }, LinearLayout.LayoutParams(0, p(48), 1f))
-        speedLabel = label("", 15f, true, t.titleGold).apply { gravity = Gravity.CENTER }
-        sp.addView(speedLabel, LinearLayout.LayoutParams(p(80), -2))
-        sp.addView(btn("🚀 Быстрее") { changeSpeed(1.25) }, LinearLayout.LayoutParams(0, p(48), 1f))
-        editor.addView(sp)
+        sp.addView(btn("🐢 Медленнее") { changeSpeed(0.8) }, LinearLayout.LayoutParams(0, p(50), 1f))
+        speedLabel = label("", 18f, true, t.titleGold).apply { gravity = Gravity.CENTER }
+        sp.addView(speedLabel, LinearLayout.LayoutParams(p(72), -2))
+        sp.addView(btn("🚀 Быстрее") { changeSpeed(1.25) }, LinearLayout.LayoutParams(0, p(50), 1f))
+        speedCard.addView(sp, LinearLayout.LayoutParams(-1, -2).apply { topMargin = p(8) })
+        editor.addView(speedCard)
 
+        // ---------- карточка: тексты ----------
+        val textCard = card()
+        textCard.addView(sectionTitle("📖", "Тексты квеста"))
+        textCard.addView(label("Нажми 🎤 рядом с полем и скажи новый текст: он заменит старый", 12f, false, t.textSecondary).apply { setPadding(p(2), p(2), 0, 0) })
         fields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        editor.addView(fields)
+        textCard.addView(fields)
+        editor.addView(textCard)
 
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, p(14), 0, 0) }
-        actions.addView(btn("↩️ Отмена") { undo() }, LinearLayout.LayoutParams(0, p(52), 1f).apply { rightMargin = p(6) })
-        actions.addView(btn("💾 Сохранить", cta = true) { save() }, LinearLayout.LayoutParams(0, p(52), 1.4f))
-        editor.addView(actions)
+        // ---------- нижняя панель действий: отмена и сохранить ----------
+        actionBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(p(8), p(8), p(8), p(8))
+            background = AppTheme.shape(t.bgHud, t.border, 1.5f, 22f, d)
+            visibility = View.GONE
+        }
+        actionBar.addView(btn("↩️ Отмена") { undo() }, LinearLayout.LayoutParams(0, p(52), 1f).apply { rightMargin = p(8) })
+        actionBar.addView(btn("💾 Сохранить", cta = true) { save() }, LinearLayout.LayoutParams(0, p(52), 1.4f))
+        root.addView(actionBar, LinearLayout.LayoutParams(-1, -2).apply { setMargins(p(12), p(6), p(12), 0) })
 
         val dock = FrameLayout(this)
         root.addView(dock, LinearLayout.LayoutParams(-1, -2))
@@ -112,6 +153,36 @@ class StudioActivity : AppCompatActivity() {
     }
 
     override fun onResume() { super.onResume(); loadMine() }
+
+    // ---------- голос ----------
+    private fun startVoice(target: EditText, prompt: String) {
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
+        }
+        voiceTarget = target
+        try { voice.launch(i) } catch (e: Exception) { voiceTarget = null; toast("Голос не поддерживается на этом телефоне") }
+    }
+
+    /** Команда (верхнее поле) сразу выполняется, обычное поле просто получает новый текст. */
+    private fun onVoice(target: EditText, text: String) {
+        if (target === cmd) {
+            cmd.setText(text)
+            submitCommand()
+        } else {
+            readFields()
+            history.addLast(quest.toString())          // чтобы «Отмена» вернула старый текст
+            target.setText(text)
+            target.setSelection(target.text.length)
+            toast("Записано! Не забудь 💾")
+        }
+    }
+
+    private fun submitCommand() {
+        val phrase = cmd.text.toString().trim()
+        if (phrase.isNotEmpty()) apply(phrase)
+    }
 
     // ---------- сервер ----------
     private fun loadMine() {
@@ -122,32 +193,47 @@ class StudioActivity : AppCompatActivity() {
                 if (!r.ok) return@Thread
                 val arr = JSONObject(r.body).getJSONArray("games")
                 runOnUiThread {
-                    chips.removeAllViews()
-                    status.text = if (arr.length() == 0) "Здесь появятся твои квесты.\nСоздай и опубликуй первый в Мастерской ✨" else if (gameId < 0) "Выбери квест 👆" else ""
+                    chips.removeAllViews(); chipViews.clear()
+                    if (arr.length() == 0) setStatus("Здесь появятся твои квесты.\nСоздай и опубликуй первый в Мастерской ✨")
+                    else if (gameId < 0) setStatus("Выбери квест 👆")
                     for (i in 0 until arr.length()) {
                         val o = arr.getJSONObject(i)
-                        chips.addView(chip("${o.optString("hero", "🙂")} ${o.getString("title")}") { open(o.getInt("id")) })
+                        val id = o.getInt("id")
+                        val c = chip("${o.optString("hero", "🙂")} ${o.getString("title")}") { open(id) }
+                        chipViews[id] = c
+                        chips.addView(c)
                     }
+                    markSelected()
                 }
-            } catch (e: Exception) { runOnUiThread { status.text = "Нет связи с сервером 📡" } }
+            } catch (e: Exception) { runOnUiThread { setStatus("Нет связи с сервером 📡") } }
         }.start()
     }
 
     private fun open(id: Int) {
-        status.text = "Загружаю..."
+        setStatus("Загружаю...")
         Thread {
             try {
                 val r = Api.call(this, "GET", "/games/$id", null, 15000)
-                if (!r.ok) { runOnUiThread { status.text = r.error() }; return@Thread }
+                if (!r.ok) { runOnUiThread { setStatus(r.error()) }; return@Thread }
                 val q = JSONObject(r.body).getJSONObject("game")
-                runOnUiThread { gameId = id; quest = q; history.clear(); status.text = ""; editor.visibility = View.VISIBLE; fill() }
-            } catch (e: Exception) { runOnUiThread { status.text = "Нет связи с сервером 📡" } }
+                runOnUiThread {
+                    gameId = id; quest = q; history.clear()
+                    setStatus("")
+                    val first = editor.visibility != View.VISIBLE
+                    editor.visibility = View.VISIBLE
+                    actionBar.visibility = View.VISIBLE
+                    fill(); markSelected()
+                    if (first) { editor.alpha = 0f; editor.animate().alpha(1f).setDuration(300).start() }
+                    scroll.post { scroll.smoothScrollTo(0, 0) }
+                }
+            } catch (e: Exception) { runOnUiThread { setStatus("Нет связи с сервером 📡") } }
         }.start()
     }
 
-    /** Правка словами/голосом: сначала забираем ручные правки из полей, потом просим нейросеть. */
+    /** Правка словами или голосом: сначала забираем ручные правки из полей, потом просим нейросеть. */
     private fun apply(phrase: String) {
-        if (busy || gameId < 0) return
+        if (gameId < 0) { toast("Сначала выбери квест 👆"); return }
+        if (busy) return
         readFields()
         busy = true; toast("🔧 Придумываю...")
         val snapshot = quest.toString()
@@ -163,7 +249,8 @@ class StudioActivity : AppCompatActivity() {
             } catch (e: Exception) { msg = "Нет связи с сервером 📡" }
             runOnUiThread {
                 busy = false
-                if (fresh != null) { history.addLast(snapshot); quest = fresh!!; fill(); cmd.setText("") }
+                val q = fresh
+                if (q != null) { history.addLast(snapshot); quest = q; fill(); cmd.setText("") }
                 toast(msg ?: "Готово! ✨ Не забудь сохранить 💾")
             }
         }.start()
@@ -188,6 +275,7 @@ class StudioActivity : AppCompatActivity() {
 
     /** Скорость врагов меняется сразу, без сервера. Нужно нажать 💾, чтобы сохранить. */
     private fun changeSpeed(k: Double) {
+        if (gameId < 0) return
         readFields()
         val before = quest.toString()
         val lv = quest.optJSONArray("levels") ?: return
@@ -208,8 +296,6 @@ class StudioActivity : AppCompatActivity() {
     }
 
     // ---------- поля ----------
-    private val boxes = mutableListOf<Pair<String, EditText>>()   // ключ -> поле; "levels.N" для сюжета уровня
-
     private fun fill() {
         fields.removeAllViews(); boxes.clear(); showSpeed()
         addBox("title", "📛 Название", quest.optString("title"), false)
@@ -224,10 +310,15 @@ class StudioActivity : AppCompatActivity() {
         addBox("ending", "🏁 Финал", quest.optString("ending"), true)
     }
 
+    /** Подпись, поле ввода и рядом 🎤 для голосового ввода. */
     private fun addBox(key: String, title: String, value: String, multi: Boolean) {
-        fields.addView(label(title, 13f, true, t.textSecondary).apply { setPadding(0, p(12), 0, p(4)) })
+        fields.addView(label(title, 13f, true, t.textSecondary).apply { setPadding(p(2), p(14), 0, p(4)) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val e = input("", multi).apply { setText(value) }
-        fields.addView(e); boxes.add(key to e)
+        row.addView(e, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(mic(e, "Скажи новый текст"), LinearLayout.LayoutParams(p(46), p(46)).apply { leftMargin = p(8); topMargin = p(2) })
+        fields.addView(row)
+        boxes.add(key to e)
     }
 
     private fun readFields() {
@@ -238,25 +329,60 @@ class StudioActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- мелкие помощники ----------
+    // ---------- вид ----------
     private fun p(v: Int) = (v * d).toInt()
     private fun toast(s: String) = Popup.toast(this, s)
+
+    private fun setStatus(s: String) {
+        status.text = s
+        status.visibility = if (s.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun markSelected() {
+        for ((id, v) in chipViews) styleChip(v, id == gameId)
+    }
+
+    private fun styleChip(v: TextView, selected: Boolean) {
+        v.background = if (selected) AppTheme.gradientCta(t, d) else AppTheme.shape(t.bgBar, t.border, 1.5f, 18f, d)
+        v.setTextColor(if (selected) t.onCta else t.textPrimary)
+    }
+
+    private fun card() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(p(14), p(14), p(14), p(14))
+        background = AppTheme.shape(t.bgBar, t.border, 1.5f, 22f, d)
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = p(12) }
+    }
+
+    private fun sectionTitle(emoji: String, text: String) = label("$emoji  $text", 17f, true, t.titleGold)
 
     private fun label(s: String, size: Float, bold: Boolean, color: Int) = TextView(this).apply {
         text = s; textSize = size; setTextColor(color); if (bold) typeface = Fonts.semibold(context)
     }
 
     private fun input(hint: String, multi: Boolean) = EditText(this).apply {
-        this.hint = hint; textSize = 15f; setPadding(p(12), p(10), p(12), p(10))
-        if (multi) { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE; minLines = 2 } else setSingleLine()
+        this.hint = hint; textSize = 15f; setPadding(p(14), p(12), p(14), p(12))
+        if (multi) { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES; minLines = 2; gravity = Gravity.TOP }
+        else setSingleLine()
         AppTheme.styleLightInput(this, d)
     }
 
-    private fun btn(text: String, cta: Boolean = false, tile: Int = 0, onClick: () -> Unit) = TextView(this).apply {
+    /** Круглая синяя кнопка с микрофоном. Картинка: ic_mic.png. */
+    private fun mic(target: EditText, prompt: String) = ImageView(this).apply {
+        setImageResource(R.drawable.ic_mic)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        setBackgroundResource(R.drawable.bg_tile_blue)
+        setPadding(p(8), p(8), p(8), p(8))
+        contentDescription = "Сказать голосом"
+        Motion.press(this)
+        setOnClickListener { startVoice(target, prompt) }
+    }
+
+    private fun btn(text: String, cta: Boolean = false, onClick: () -> Unit) = TextView(this).apply {
         this.text = text; textSize = 16f; typeface = Fonts.semibold(context); gravity = Gravity.CENTER
         setTextColor(if (cta) t.onCta else t.textPrimary)
-        background = if (cta) AppTheme.gradientCta(t, d) else AppTheme.shape(t.bgBar, t.border, 1.5f, 16f, d)
-        if (tile != 0) setBackgroundResource(tile)
+        background = if (cta) AppTheme.gradientCta(t, d) else AppTheme.shape(t.bgScreen, t.border, 1.5f, 16f, d)
+        Motion.press(this)
         setOnClickListener { onClick() }
     }
 
@@ -265,6 +391,7 @@ class StudioActivity : AppCompatActivity() {
         setPadding(p(14), p(10), p(14), p(10))
         background = AppTheme.shape(t.bgBar, t.border, 1.5f, 18f, d)
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = p(8) }
+        Motion.press(this)
         setOnClickListener { onClick() }
     }
 }

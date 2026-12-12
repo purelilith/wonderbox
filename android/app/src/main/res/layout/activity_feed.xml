@@ -27,7 +27,8 @@
             android:textSize="18sp"
             android:textStyle="bold" />
 
-        <TextView
+        <!-- Своя картинка: замени res/drawable-nodpi/btn_refresh.png (обрежется в кружок) -->
+        <ImageView
             android:id="@+id/refreshButton"
             android:layout_width="44dp"
             android:layout_height="44dp"
@@ -35,9 +36,8 @@
             android:layout_marginTop="14dp"
             android:layout_marginEnd="22dp"
             android:contentDescription="Обновить ленту"
-            android:gravity="center"
-            android:text="🔄"
-            android:textSize="20sp" />
+            android:scaleType="centerCrop"
+            android:src="@drawable/btn_refresh" />
     </FrameLayout>
 
     <FrameLayout

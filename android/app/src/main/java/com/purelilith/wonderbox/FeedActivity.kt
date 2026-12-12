@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
@@ -67,8 +68,9 @@ class FeedActivity : AppCompatActivity() {
 
         statusText = findViewById(R.id.statusText)
         AppTheme.styleLabel(statusText, theme, secondary = true)
-        findViewById<TextView>(R.id.refreshButton).apply {
-            background = AppTheme.circle(theme.bgBar, theme.border, 1.5f, resources.displayMetrics.density)
+        findViewById<ImageView>(R.id.refreshButton).apply {
+            Ui.roundCorners(this, 22f)          // любая картинка обрежется в кружок
+            Motion.press(this)
             setOnClickListener { reload() }
         }
 
@@ -256,11 +258,11 @@ class FeedActivity : AppCompatActivity() {
             h.play.background = AppTheme.gradientCta(theme, d)
             h.play.setTextColor(theme.onCta)
 
-            h.plays.text = "👁 ${Ui.count(item.plays)}"
+            h.plays.text = Icons.label(this@FeedActivity, Icons.VIEWS, Ui.count(item.plays), 22f)
             h.plays.setTextColor(theme.textSecondary)
             fun redraw() {
-                h.likes.text = "${if (item.liked) "❤️" else "🤍"} ${Ui.count(item.likes)}"
-                h.saves.text = "${if (item.saved) "🔖" else "📑"} ${Ui.count(item.saves)}"
+                h.likes.text = Icons.label(this@FeedActivity, if (item.liked) Icons.LIKE_ON else Icons.LIKE, Ui.count(item.likes), 24f)
+                h.saves.text = Icons.label(this@FeedActivity, if (item.saved) Icons.SAVE_ON else Icons.SAVE, Ui.count(item.saves), 24f)
                 h.likes.setTextColor(if (item.liked) theme.titleGold else theme.textPrimary)
                 h.saves.setTextColor(if (item.saved) theme.titleGold else theme.textPrimary)
             }

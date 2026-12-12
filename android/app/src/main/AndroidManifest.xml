@@ -29,7 +29,8 @@
         <activity
             android:name=".StudioActivity"
             android:exported="false"
-            android:theme="@style/Theme.Wonder" />
+            android:theme="@style/Theme.Wonder"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".ProfileActivity"
             android:exported="false"

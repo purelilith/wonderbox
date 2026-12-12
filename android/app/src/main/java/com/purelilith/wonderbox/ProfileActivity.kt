@@ -17,7 +17,7 @@ import org.json.JSONObject
 class ProfileActivity : AppCompatActivity() {
 
     private sealed class Row {
-        class Game(val id: Int, val title: String, val hero: String, val levels: Int, val likes: Int, val author: String) : Row()
+        class Game(val id: Int, val title: String, val hero: String, val levels: Int, val likes: Int, val saves: Int, val plays: Int, val author: String) : Row()
         class Ach(val icon: String, val title: String, val desc: String, val progress: Int, val goal: Int, val done: Boolean) : Row()
     }
 
@@ -75,7 +75,7 @@ class ProfileActivity : AppCompatActivity() {
         tabs.forEachIndexed { i, label ->
             val on = i == tab
             box.addView(TextView(this).apply {
-                text = label; textSize = 15f; typeface = Fonts.semibold(context); gravity = android.view.Gravity.CENTER
+                text = if (i == 1) Icons.label(context, Icons.SAVE_ON, "Избранное", 20f) else label; textSize = 15f; typeface = Fonts.semibold(context); gravity = android.view.Gravity.CENTER
                 setTextColor(if (on) t.onCta else t.textSecondary)
                 background = if (on) AppTheme.gradientCta(t, d) else AppTheme.shape(t.bgBar, t.border, 1.5f, 18f, d)
                 layoutParams = LinearLayout.LayoutParams(0, (44 * d).toInt(), 1f).apply { setMargins((3 * d).toInt(), 0, (3 * d).toInt(), 0) }
@@ -107,7 +107,7 @@ class ProfileActivity : AppCompatActivity() {
                     findViewById<View>(R.id.xpFill).requestLayout()
                     findViewById<TextView>(R.id.statPublished).text = "🎮 ${c.getInt("published")}\nсоздано"
                     findViewById<TextView>(R.id.statCompleted).text = "🏆 ${c.getInt("completed")}\nпройдено"
-                    findViewById<TextView>(R.id.statLikes).text = "❤️ ${c.getInt("likes_received")}\nлайков"
+                    findViewById<TextView>(R.id.statLikes).text = Icons.label(this, Icons.LIKE_ON, "${c.getInt("likes_received")}\nлайков", 22f)
                     if (tab == 2) showRows(achievements)
                 }
             } catch (e: Exception) { }
@@ -124,7 +124,7 @@ class ProfileActivity : AppCompatActivity() {
                 val arr = JSONObject(r.body).getJSONArray("games")
                 val list = (0 until arr.length()).map {
                     val o = arr.getJSONObject(it)
-                    Row.Game(o.getInt("id"), o.getString("title"), o.optString("hero", "🙂"), o.optInt("levels", 1), o.optInt("likes"), o.optString("author"))
+                    Row.Game(o.getInt("id"), o.getString("title"), o.optString("hero", "🙂"), o.optInt("levels", 1), o.optInt("likes"), o.optInt("saves"), o.optInt("plays"), o.optString("author"))
                 }
                 runOnUiThread { if (tab != 2) showRows(list) }
             } catch (e: Exception) { runOnUiThread { emptyText.text = "Нет связи с сервером 📡"; emptyText.visibility = View.VISIBLE } }
@@ -152,7 +152,12 @@ class ProfileActivity : AppCompatActivity() {
                     AppTheme.styleCard(v, t, d)
                     v.findViewById<TextView>(R.id.cellHero).text = r.hero
                     v.findViewById<TextView>(R.id.cellTitle).apply { text = r.title; setTextColor(t.textPrimary) }
-                    v.findViewById<TextView>(R.id.cellMeta).apply { text = "🧩 ${r.levels}  ❤️ ${r.likes}"; setTextColor(t.textSecondary) }
+                    v.findViewById<TextView>(R.id.cellMeta).apply {
+                        text = android.text.SpannableStringBuilder("🧩 ${r.levels}\n").append(
+                            Icons.row(this@ProfileActivity, 16f, Icons.LIKE_ON to Ui.count(r.likes), Icons.SAVE_ON to Ui.count(r.saves), Icons.VIEWS to Ui.count(r.plays)))
+                        gravity = android.view.Gravity.CENTER
+                        setTextColor(t.textSecondary)
+                    }
                     v.setOnClickListener { startActivity(Intent(this@ProfileActivity, QuestActivity::class.java).putExtra("id", r.id)) }
                 }
                 is Row.Ach -> {

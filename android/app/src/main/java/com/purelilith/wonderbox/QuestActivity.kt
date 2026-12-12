@@ -631,7 +631,10 @@ class QuestActivity : AppCompatActivity() {
             val closeBtn = itemView.findViewById<TextView>(R.id.closeEndButton)
             for (b in listOf(likeBtn, saveBtn, againBtn)) { b.background = AppTheme.shape(theme.bgBar, theme.border, 1.5f, 18f, d); b.setTextColor(theme.textPrimary) }
             closeBtn.background = AppTheme.gradientCta(theme, d); closeBtn.setTextColor(theme.onCta)
-            fun redraw() { likeBtn.text = if (liked) "❤️ $likes" else "🤍 $likes"; saveBtn.text = if (saved) "🔖 $saves" else "📑 $saves" }
+            fun redraw() {
+                likeBtn.text = Icons.label(this@QuestActivity, if (liked) Icons.LIKE_ON else Icons.LIKE, "$likes", 26f)
+                saveBtn.text = Icons.label(this@QuestActivity, if (saved) Icons.SAVE_ON else Icons.SAVE, "$saves", 26f)
+            }
             redraw()
             likeBtn.setOnClickListener { react("like") { redraw(); Anim.pop(likeBtn, 0.7f, 300) } }
             saveBtn.setOnClickListener { react("save") { redraw(); Anim.pop(saveBtn, 0.7f, 300) } }
