@@ -9,6 +9,7 @@
   let W = 0, H = 0, unit = 0;
   let cfg = null, g = null, heroImg = null, enemyImg = null, itemImg = null, backImg = null, rafId = 0, last = 0, targetX = 0;
   let pal = null, bgGrad = null;
+  let paused = false;   // пауза на время правок: игра стоит, касания не считаются
 
   // Картинка кнопки «ещё раз» после конца игры. Хочешь свою: замени файл btn_restart.png (рядом с engine.js).
   // Если файла нет, рисуется смайлик 🔁.
@@ -580,14 +581,14 @@
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (cfg && cfg.demo && g && g.over && performance.now() - g.overAt > 1000) reset();
-    update(dt);
+    if (!paused) update(dt);
     draw();
     rafId = requestAnimationFrame(loop);
   }
 
   // ---------- 6. Управление пальцем ----------
   canvas.addEventListener('pointerdown', function (e) {
-    if (!g) return;
+    if (!g || paused) return;
     if (g.over) {
       if (performance.now() - g.overAt > 600) reset();
       return;
@@ -596,12 +597,14 @@
     if (cfg.template === 'jumper' && g.hero.h === 0) g.hero.vy = unit * 17;
     if (cfg.template === 'flyer') g.hero.vy = -unit * 10;
   });
-  canvas.addEventListener('pointermove', function (e) { targetX = e.clientX; });
+  canvas.addEventListener('pointermove', function (e) { if (!paused) targetX = e.clientX; });
   window.addEventListener('resize', resize);
 
   window.startGame = (raw) => start(raw, false);
   window.startDemo = (raw) => start(raw, true);
   window.stopGame = () => { cancelAnimationFrame(rafId); };
+  window.pauseGame = () => { paused = true; };
+  window.resumeGame = () => { paused = false; last = performance.now(); };
 
   if (location.protocol.indexOf('http') === 0) {
     const name = new URLSearchParams(location.search).get('game') || 'stub_game';

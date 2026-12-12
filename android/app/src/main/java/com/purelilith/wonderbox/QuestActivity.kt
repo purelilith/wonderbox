@@ -54,6 +54,7 @@ class QuestActivity : AppCompatActivity() {
     private var busy = false
     private val history = ArrayDeque<String>()      // снимки квеста для «Вернуть как было»
     private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        resumeGame()
         if (r.resultCode == Activity.RESULT_OK) {
             r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
                 ?.takeIf { it.isNotBlank() }?.let { editLevel(it) }
@@ -246,6 +247,18 @@ class QuestActivity : AppCompatActivity() {
     // ---------- режим автора: правки уровня и публикация ----------
     private fun toast(s: String) = Popup.toast(this, s)
 
+    // ---------- пауза на время правок ----------
+    // Счётчик, а не флажок: меню закрывается, а следом открывается окошко «Что поменять?». Игра стоит, пока открыто хоть одно.
+    private var pauseDepth = 0
+    private fun pauseGame() {
+        pauseDepth++
+        webViews.forEach { it.evaluateJavascript("window.pauseGame && pauseGame()", null) }
+    }
+    private fun resumeGame() {
+        pauseDepth = (pauseDepth - 1).coerceAtLeast(0)
+        if (pauseDepth == 0) webViews.forEach { it.evaluateJavascript("window.resumeGame && resumeGame()", null) }
+    }
+
     /** Уровень, на котором сейчас ребёнок (для предыстории и игры это один и тот же номер). */
     private fun curLevel(): Int = (pages.getOrNull(pager.currentItem)?.level ?: 0).coerceAtMost(levels.length() - 1)
 
@@ -284,7 +297,9 @@ class QuestActivity : AppCompatActivity() {
         val actions: List<Pair<String, () -> Unit>> = items.mapIndexed { i, label ->
             label to { when (i) { 0 -> tweak(false); 1 -> tweak(true); 2 -> askText(); 3 -> askVoice(); 4 -> undo(); else -> publish() } }
         }
-        Popup.show(this, "⚙️ Что сделать с уровнем ${curLevel() + 1}?", buttons = actions + ("Закрыть" to {}))
+        pauseGame()
+        Popup.show(this, "⚙️ Что сделать с уровнем ${curLevel() + 1}?", buttons = actions + ("Закрыть" to {}),
+            onDismiss = { resumeGame() })
     }
 
     /** Легче/сложнее: меняет числа сразу, без сервера и нейросети. */
@@ -313,9 +328,10 @@ class QuestActivity : AppCompatActivity() {
 
     private fun askText() {
         val input = EditText(this).apply { hint = "Например: другой враг"; setSingleLine() }
+        pauseGame()
         Popup.show(this, "💬 Что поменять в этом уровне?", input = input, buttons = listOf(
             "Поменять" to { input.text.toString().trim().takeIf { it.isNotEmpty() }?.let { editLevel(it) }; Unit },
-            "Отмена" to {}))
+            "Отмена" to {}), onDismiss = { resumeGame() })
     }
 
     private fun askVoice() {
@@ -324,7 +340,8 @@ class QuestActivity : AppCompatActivity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Что поменять в игре?")
         }
-        try { voiceLauncher.launch(i) } catch (e: Exception) { toast("Голос не поддерживается на этом телефоне") }
+        pauseGame()
+        try { voiceLauncher.launch(i) } catch (e: Exception) { resumeGame(); toast("Голос не поддерживается на этом телефоне") }
     }
 
     /** Правка уровня через нейросеть (/edit). Сбои сети не роняют экран. */

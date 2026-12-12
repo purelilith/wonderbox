@@ -48,7 +48,8 @@ object Popup {
         message: String = "",
         buttons: List<Pair<String, () -> Unit>>,
         input: EditText? = null,
-        cancelable: Boolean = true
+        cancelable: Boolean = true,
+        onDismiss: (() -> Unit)? = null     // вызывается, когда окошко закрылось любым способом (кнопка, тап мимо, «назад»)
     ) {
         val theme = AppTheme.current(activity)
         val d = activity.resources.displayMetrics.density
@@ -78,6 +79,7 @@ object Popup {
             card.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(activity, 8f) })
         }
         dialog.setCancelable(cancelable)
+        if (onDismiss != null) dialog.setOnDismissListener { onDismiss() }
         open(activity, dialog, card)
     }
 

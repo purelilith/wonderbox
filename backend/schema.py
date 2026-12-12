@@ -45,7 +45,7 @@ class GameSpec(BaseModel):
 class ForkOption(BaseModel):
     """Один из двух вариантов действия. effect из фиксированного списка: числа считает приложение, не модель."""
     emoji: str = Field("🙂", max_length=8)
-    label: str = Field(..., max_length=30)
+    label: str = Field(..., max_length=40)
     tone: str = Field("", max_length=90)            # фраза в начале следующей главы
     effect: Literal["calm", "bold", "treasure", "shield", "risk"] = "calm"
     fate: Literal["good", "neutral", "bad"] = "neutral"   # bad: путь к грустной (но доброй) концовке

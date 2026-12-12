@@ -331,6 +331,17 @@ def _num(v, d, lo, hi):
         return d
 
 
+def cut(text, n: int) -> str:
+    """Режет текст до n символов, но по границе слова: «охлади» не получится. Если слово одно и длинное, режет как есть."""
+    text = str(text or "").strip()
+    if len(text) <= n:
+        return text
+    head = text[:n]
+    if text[n] != " " and " " in head:      # режем посреди слова: отступаем к последнему пробелу
+        head = head[: head.rindex(" ")]
+    return head.rstrip(" ,;:-–—")
+
+
 def coerce_level(l: dict, i: int = 0, title: str = "Моя игра", base: Optional[dict] = None) -> dict:
     """Модель не держит лимиты длины и числа: подрезаем и подправляем, а не выбрасываем ответ.
     Чего модель не вернула, берём из base (для правки: текущая игра)."""
@@ -343,8 +354,8 @@ def coerce_level(l: dict, i: int = 0, title: str = "Моя игра", base: Opti
         bg = b.get("background", "#87CEEB")
     return {
         "template": l.get("template") if l.get("template") in TEMPLATES else b.get("template", TEMPLATES[i % 4]),
-        "title": str(l.get("title") or b.get("title") or title)[:40],
-        "story": str(l.get("story") or b.get("story") or "")[:140],
+        "title": cut(l.get("title") or b.get("title") or title, 40),
+        "story": cut(l.get("story") or b.get("story") or "", 140),
         "background": bg,
         "goal": int(_num(l.get("goal"), b.get("goal", 10), 3, 50)),
         "lives": int(_num(l.get("lives"), b.get("lives", 3), 1, 9)),
@@ -369,17 +380,17 @@ def coerce_forks(raw, n_levels: int) -> list:
         opts = []
         for k in ("a", "b"):
             o = f.get(k) if isinstance(f.get(k), dict) else {}
-            label = str(o.get("label") or "").strip()[:30]
+            label = cut(o.get("label"), 40)
             if not label:
                 break
             opts.append({
-                "emoji": first_emoji(o.get("emoji"), "🙂"), "label": label, "tone": str(o.get("tone") or "")[:90],
+                "emoji": first_emoji(o.get("emoji"), "🙂"), "label": label, "tone": cut(o.get("tone"), 90),
                 "effect": o.get("effect") if o.get("effect") in ("calm", "bold", "treasure", "shield", "risk") else "calm",
                 "fate": o.get("fate") if o.get("fate") in ("good", "neutral", "bad") else "neutral",
             })
         if len(opts) < 2:
             break                          # развилки идут по порядку: обрываем на первой битой
-        out.append({"question": str(f.get("question") or "Что делаем?")[:60], "a": opts[0], "b": opts[1]})
+        out.append({"question": cut(f.get("question") or "Что делаем?", 60), "a": opts[0], "b": opts[1]})
     return out
 
 
@@ -393,9 +404,9 @@ def coerce_quest(raw: dict) -> dict:
     levels = raw.get("levels") if isinstance(raw.get("levels"), list) else []
     out = [coerce_level(l, i, str(raw.get("title") or "Моя игра")) for i, l in enumerate(levels[:4]) if isinstance(l, dict)]
     diversify(out)
-    return {"title": str(raw.get("title") or "Мой квест")[:40], "intro": str(raw.get("intro") or "")[:180],
-            "teaser": str(raw.get("teaser") or "")[:100], "ending": str(raw.get("ending") or "")[:160],
-            "trophy": first_emoji(raw.get("trophy"), "🏆"), "bad_ending": str(raw.get("bad_ending") or "")[:160],
+    return {"title": cut(raw.get("title") or "Мой квест", 40), "intro": cut(raw.get("intro"), 180),
+            "teaser": cut(raw.get("teaser"), 100), "ending": cut(raw.get("ending"), 160),
+            "trophy": first_emoji(raw.get("trophy"), "🏆"), "bad_ending": cut(raw.get("bad_ending"), 160),
             "forks": coerce_forks(raw.get("forks"), len(out)), "levels": out}
 
 
@@ -696,7 +707,7 @@ def ask_studio(q: Quest, phrase: str) -> Quest:
                 if i < len(new_lv) and isinstance(new_lv[i], dict):
                     n = new_lv[i]
                     if isinstance(n.get("story"), str) and n["story"].strip():
-                        lvl["story"] = n["story"].strip()[:140]
+                        lvl["story"] = cut(n["story"], 140)
                     lvl["enemy"]["emoji"] = first_emoji(n.get("enemy"), lvl["enemy"]["emoji"])
                     lvl["collectible"]["emoji"] = first_emoji(n.get("item"), lvl["collectible"]["emoji"])
             return Quest.model_validate(d)
