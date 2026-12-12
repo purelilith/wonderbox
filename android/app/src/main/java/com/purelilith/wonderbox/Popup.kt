@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.text.InputFilter
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -57,6 +58,7 @@ object Popup {
         if (message.isNotBlank()) card.addView(text(activity, message, 16f, theme.textPrimary))
         if (input != null) {
             AppTheme.styleLightInput(input, d)
+            input.filters = arrayOf(InputFilter.LengthFilter(200))   // столько же принимает сервер
             input.setPadding(Ui.dp(activity, 14f), Ui.dp(activity, 12f), Ui.dp(activity, 14f), Ui.dp(activity, 12f))
             card.addView(input, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(activity, 8f) })
         }

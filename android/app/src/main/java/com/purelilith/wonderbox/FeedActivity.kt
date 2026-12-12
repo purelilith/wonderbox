@@ -202,6 +202,7 @@ class FeedActivity : AppCompatActivity() {
             fun setup() {
                 Ui.roundCorners(card, 28f)
                 web.settings.javaScriptEnabled = true
+                Ui.lockDown(web)
                 web.setBackgroundColor(Color.BLACK)
                 web.isVerticalScrollBarEnabled = false
                 web.webViewClient = object : WebViewClient() {

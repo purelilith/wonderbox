@@ -34,6 +34,7 @@ object Api {
         val conn = URL(Session.serverUrl(ctx) + path).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
+            conn.instanceFollowRedirects = false      // пропуск не должен уехать по переадресации
             conn.connectTimeout = 5000
             conn.readTimeout = timeoutMs
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -61,6 +62,7 @@ object Api {
     }
 
     fun showServerDialog(activity: Activity) {
+        if (!BuildConfig.DEBUG) return
         val input = EditText(activity).apply {
             setText(Session.serverUrl(activity))
             setSingleLine()

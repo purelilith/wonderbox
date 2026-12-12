@@ -116,6 +116,7 @@ class MainActivity : AppCompatActivity() {
         avatarText = findViewById(R.id.avatarText)
         profileText = findViewById(R.id.profileText)
         promptInput = findViewById(R.id.promptInput)
+        promptInput.filters = arrayOf(android.text.InputFilter.LengthFilter(200))
         generateButton = findViewById(R.id.generateButton)
         micButton = findViewById(R.id.micButton)
         drawButton = findViewById(R.id.drawButton)

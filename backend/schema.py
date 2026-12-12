@@ -68,7 +68,7 @@ class Art(BaseModel):
     @field_validator("hero", "enemy", "item", "background")
     @classmethod
     def small_png(cls, v):
-        if v is not None and (not v.startswith("data:image/png;base64,") or len(v) > 80_000):
+        if v is not None and (not v.startswith("data:image/png;base64,") or len(v) > 150_000):
             raise ValueError("art must be a small PNG data URL")
         return v
 

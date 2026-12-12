@@ -23,11 +23,17 @@ object Session {
         prefs(ctx).edit().remove("token").remove("nickname").remove("avatar").apply()
     }
 
+    // Свой адрес сервера можно задать только в отладочной сборке: в готовой приложении
+    // никто не перенаправит ребёнка (и его пропуск) на чужой сервер.
     fun serverUrl(ctx: Context): String =
-        prefs(ctx).getString("server", Api.DEFAULT_URL) ?: Api.DEFAULT_URL
+        if (!BuildConfig.DEBUG) Api.DEFAULT_URL
+        else prefs(ctx).getString("server", Api.DEFAULT_URL) ?: Api.DEFAULT_URL
 
     fun setServerUrl(ctx: Context, url: String) {
-        prefs(ctx).edit().putString("server", url.trim().trimEnd('/')).apply()
+        val clean = url.trim().trimEnd('/')
+        if (!clean.startsWith("http://") && !clean.startsWith("https://")) return
+        if (clean != serverUrl(ctx)) logout(ctx)      // пропуск старого сервера новому не отдаём
+        prefs(ctx).edit().putString("server", clean).apply()
     }
 
     fun themeKey(ctx: Context): String =

@@ -171,7 +171,7 @@ class StudioActivity : AppCompatActivity() {
         readFields(); busy = true
         Thread {
             val msg = try {
-                val r = Api.call(this, "PUT", "/games/$gameId", JSONObject().put("quest", quest), 20000)
+                val r = Api.call(this, "PUT", "/games/$gameId", JSONObject().put("quest", quest), 90000)
                 if (r.ok) "Сохранено! 🎉" else r.error()
             } catch (e: Exception) { "Нет связи с сервером 📡" }
             runOnUiThread { busy = false; toast(msg); loadMine() }

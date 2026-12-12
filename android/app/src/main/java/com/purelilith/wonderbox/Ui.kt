@@ -19,6 +19,13 @@ import androidx.core.view.WindowInsetsCompat
 
 /** Мелкие помощники для экранов ленты, квеста и профиля. */
 object Ui {
+    /** WebView показывает только нашу игру из приложения: без файлов телефона, сети и чужих страниц. */
+    fun lockDown(web: android.webkit.WebView) {
+        web.settings.allowFileAccess = false
+        web.settings.allowContentAccess = false
+        web.settings.blockNetworkLoads = true
+    }
+
     fun dp(ctx: Context, v: Float): Int = (v * ctx.resources.displayMetrics.density).toInt()
 
     /** Android 15+ рисует приложение под системными панелями: отступаем от них на корневом контейнере. */

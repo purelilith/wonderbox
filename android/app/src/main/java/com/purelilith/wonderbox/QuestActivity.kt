@@ -360,9 +360,10 @@ class QuestActivity : AppCompatActivity() {
     private fun publish() {
         if (busy) return
         busy = true
+        toast("🔎 Проверяю рисунки...")
         Thread {
             val msg = try {
-                val r = Api.call(this, "POST", "/games", JSONObject().put("quest", quest), 20000)
+                val r = Api.call(this, "POST", "/games", JSONObject().put("quest", quest), 90000)
                 if (r.ok) "Отправлено в ленту! 🎉" else r.error()
             } catch (e: Exception) { "Нет связи с сервером 📡" }
             runOnUiThread { busy = false; toast(msg) }
@@ -518,6 +519,7 @@ class QuestActivity : AppCompatActivity() {
 
         init {
             web.settings.javaScriptEnabled = true
+            Ui.lockDown(web)
             web.setBackgroundColor(Color.BLACK)
             web.addJavascriptInterface(Bridge(), "Android")
             web.webViewClient = object : WebViewClient() {

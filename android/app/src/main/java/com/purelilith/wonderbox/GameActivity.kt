@@ -69,6 +69,7 @@ class GameActivity : AppCompatActivity() {
         remixButton = findViewById(R.id.remixButton)
 
         webView.settings.javaScriptEnabled = true
+        Ui.lockDown(webView)
         webView.addJavascriptInterface(Bridge(), "Android")
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
@@ -218,7 +219,7 @@ class GameActivity : AppCompatActivity() {
         busy = true
         Thread {
             val msg = try {
-                val r = Api.call(this, "POST", "/games", JSONObject().put("quest", quest), 20000)
+                val r = Api.call(this, "POST", "/games", JSONObject().put("quest", quest), 90000)
                 if (r.ok) "Опубликовано в ленте! 🎉" else r.error()
             } catch (e: Exception) {
                 "Нет связи с сервером 📡"

@@ -1,4 +1,5 @@
 """Хранилище на SQLite: один файл data.db рядом с сервером. Ставить ничего не нужно."""
+import hashlib
 import os
 import secrets
 import sqlite3
@@ -17,6 +18,11 @@ def conn():
         c.commit()
     finally:
         c.close()
+
+
+def _hash(token: str) -> str:
+    """В базе лежит только отпечаток: утечка файла не даст войти под чужим ником."""
+    return "sha256:" + hashlib.sha256(token.encode()).hexdigest()
 
 
 def init():
@@ -57,6 +63,9 @@ def init():
             );
             """
         )
+        # старые записи с открытыми токенами переводим в отпечатки (входить заново не нужно)
+        for row in c.execute("SELECT id, token FROM users WHERE token NOT LIKE 'sha256:%'").fetchall():
+            c.execute("UPDATE users SET token = ? WHERE id = ?", (_hash(row["token"]), row["id"]))
 
 
 def create_user(nickname: str, avatar: str) -> str:
@@ -65,7 +74,7 @@ def create_user(nickname: str, avatar: str) -> str:
         with conn() as c:
             c.execute(
                 "INSERT INTO users(nickname, nick_key, avatar, token, created_at) VALUES (?,?,?,?,?)",
-                (nickname, nickname.lower().replace("ё", "е"), avatar, token, time.time()),
+                (nickname, nickname.lower().replace("ё", "е"), avatar, _hash(token), time.time()),
             )
     except sqlite3.IntegrityError:
         raise ValueError("taken")
@@ -74,7 +83,7 @@ def create_user(nickname: str, avatar: str) -> str:
 
 def user_by_token(token: str):
     with conn() as c:
-        return c.execute("SELECT * FROM users WHERE token = ?", (token,)).fetchone()
+        return c.execute("SELECT * FROM users WHERE token = ?", (_hash(token),)).fetchone()
 
 
 def add_game(user_id, title, template, hero_emoji, spec_json, thumb) -> int:
@@ -187,10 +196,10 @@ def profile_counts(uid: int) -> dict:
         }
 
 
-def update_game(game_id, user_id, title, template, hero_emoji, spec_json) -> bool:
+def update_game(game_id, user_id, title, template, hero_emoji, spec_json, thumb) -> bool:
     with conn() as c:
         cur = c.execute(
-            "UPDATE games SET title=?, template=?, hero_emoji=?, spec=? WHERE id=? AND user_id=?",
-            (title, template, hero_emoji, spec_json, game_id, user_id),
+            "UPDATE games SET title=?, template=?, hero_emoji=?, spec=?, thumb=? WHERE id=? AND user_id=?",
+            (title, template, hero_emoji, spec_json, thumb, game_id, user_id),
         )
         return cur.rowcount > 0

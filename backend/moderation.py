@@ -49,6 +49,10 @@ def _normalize(text: str) -> str:
     return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
 
 
+# латинские буквы, похожие на русские: ими обходят фильтр
+LOOKALIKE = str.maketrans("aeopcxykmtb3", "аеорсхукмтвз")
+
+
 def check_text(text: str) -> Optional[str]:
     """Возвращает причину отказа (дружелюбную) или None, если всё в порядке."""
     t = _normalize(text)
@@ -58,7 +62,9 @@ def check_text(text: str) -> Optional[str]:
         return "Номера телефонов нельзя 🙅"
     if any(w in t for w in CONTACT_WORDS):
         return "Названия мессенджеров нельзя 🙅"
-    if any(r.search(t) for r in BAD_RE):
+    # слова, где смешаны русские и латинские буквы, проверяем ещё и «по-русски»
+    mixed = " ".join(w.translate(LOOKALIKE) for w in t.split() if re.search("[а-я]", w))
+    if any(r.search(t) or r.search(mixed) for r in BAD_RE):
         return "Давай придумаем что-нибудь добрее 🙂"
     return None
 
@@ -97,7 +103,9 @@ def sprite_thumb(data_url: str, side: int = 96) -> str:
         raise ValueError("not a png data url")
     try:
         raw = base64.b64decode(data_url[len(prefix):], validate=True)
-        img = Image.open(io.BytesIO(raw))
+        img = Image.open(io.BytesIO(raw), formats=["PNG"])
+        if img.width > 512 or img.height > 512:   # размер проверяем до распаковки картинки
+            raise ValueError("bad image size")
         img.verify()                       # файл не повреждён
         img = Image.open(io.BytesIO(raw))  # verify() портит объект, открываем заново
         if img.format != "PNG" or img.width > 512 or img.height > 512:

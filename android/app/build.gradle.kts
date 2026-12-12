@@ -31,7 +31,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders["cleartext"] = "true"    // демо по локальной сети (http)
+        }
         release {
+            manifestPlaceholders["cleartext"] = "false"   // в готовом приложении только https
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
