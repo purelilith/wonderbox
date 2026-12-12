@@ -12,9 +12,11 @@
         android:id="@+id/logo"
         android:layout_width="190dp"
         android:layout_height="180dp"
+        android:scaleX="1.8"
+        android:scaleY="1.8"
         android:contentDescription="Остров"
         android:scaleType="fitCenter"
-        android:src="@drawable/island_green" />
+        android:src="@drawable/img_box" />
 
     <LinearLayout
         android:id="@+id/themeRow"
@@ -30,7 +32,7 @@
         android:layout_marginTop="4dp"
         android:text="WONDERBOX"
         android:textColor="#F5DF7B"
-        android:textSize="30sp"
+        android:textSize="35sp"
         android:textStyle="bold" />
 
     <TextView

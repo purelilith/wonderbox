@@ -120,9 +120,11 @@
                             android:id="@+id/logo"
                             android:layout_width="96dp"
                             android:layout_height="96dp"
+                            android:scaleY="2"
+                            android:scaleX="2"
                             android:contentDescription="Талисман"
                             android:scaleType="fitCenter"
-                            android:src="@drawable/island_green" />
+                            android:src="@drawable/img_mascot" />
                     </LinearLayout>
 
                     <EditText
@@ -185,7 +187,7 @@
                             android:focusable="true"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:padding="12dp">
+                            android:padding="17dp">
 
                             <TextView
                                 android:layout_width="0dp"
@@ -201,15 +203,14 @@
                                 android:id="@+id/micIcon"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="🎙️"
                                 android:textSize="38sp" />
 
                             <ImageView
                                 android:id="@+id/micImg"
                                 android:layout_width="56dp"
                                 android:layout_height="56dp"
-                                android:importantForAccessibility="no"
-                                android:visibility="gone" />
+                                android:src="@drawable/ic_mic"
+                                android:importantForAccessibility="no"/>
                         </LinearLayout>
 
                         <LinearLayout
@@ -223,7 +224,7 @@
                             android:focusable="true"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:padding="12dp">
+                            android:padding="17dp">
 
                             <TextView
                                 android:layout_width="0dp"
@@ -239,15 +240,14 @@
                                 android:id="@+id/drawIcon"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="🖌️"
                                 android:textSize="38sp" />
 
                             <ImageView
                                 android:id="@+id/drawImg"
                                 android:layout_width="56dp"
                                 android:layout_height="56dp"
-                                android:importantForAccessibility="no"
-                                android:visibility="gone" />
+                                android:src="@drawable/ic_brush"
+                                android:importantForAccessibility="no"/>
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
@@ -341,7 +341,6 @@
                         android:id="@+id/surpriseIcon"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="🎲"
                         android:textSize="44sp" />
 
                     <ImageView
@@ -349,7 +348,7 @@
                         android:layout_width="64dp"
                         android:layout_height="64dp"
                         android:importantForAccessibility="no"
-                        android:visibility="gone" />
+                        android:src="@drawable/ic_cube"/>
                 </LinearLayout>
 
                 <Button
@@ -359,7 +358,7 @@
                     android:layout_marginTop="14dp"
                     android:background="@drawable/bg_cta_yellow"
                     android:text="Создать игру ✨"
-                    android:textColor="#232012"
+                    android:textColor="#8B4513"
                     android:textSize="20sp"
                     android:textStyle="bold" />
 
