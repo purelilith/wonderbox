@@ -78,7 +78,7 @@ class QuestActivity : AppCompatActivity() {
         val theme = AppTheme.current(this)
         val d = resources.displayMetrics.density
         val root = findViewById<View>(R.id.questRoot)
-        root.setBackgroundColor(theme.bgScreen)
+        AppTheme.applyWallpaper(this)
         Ui.fitSystemBars(root)
         loadingBox = findViewById(R.id.loadingBox)
         findViewById<TextView>(R.id.loadingText).setTextColor(theme.textPrimary)
@@ -442,6 +442,8 @@ class QuestActivity : AppCompatActivity() {
             full = chosen[p.level]?.let { it.tone + "\n\n" + baseText } ?: baseText
             showChoice(p.level)
             text.setTextColor(theme.textPrimary)
+            text.background = AppTheme.shape(theme.bgBar, theme.border, 1.5f, 22f, d)
+            text.setPadding(Ui.dp(this@QuestActivity, 16f), Ui.dp(this@QuestActivity, 14f), Ui.dp(this@QuestActivity, 16f), Ui.dp(this@QuestActivity, 14f))
             text.text = full
             label.setTextColor(theme.textSecondary)
             val tint = Ui.parseColor(lvl.optString("background"), theme.border)
@@ -592,6 +594,8 @@ class QuestActivity : AppCompatActivity() {
             endTitle.text = e.title
             endTitle.setTextColor(theme.titleGold)
             endText.setTextColor(theme.textPrimary)
+            endText.background = AppTheme.shape(theme.bgBar, theme.border, 1.5f, 22f, d)
+            endText.setPadding(Ui.dp(this@QuestActivity, 16f), Ui.dp(this@QuestActivity, 14f), Ui.dp(this@QuestActivity, 16f), Ui.dp(this@QuestActivity, 14f))
             val tail = if (e.key == "bad") str(quest, "bad_ending").ifBlank { "Попробуй выбрать иначе, и всё получится!" }
                        else str(quest, "ending").ifBlank { "Ты прошёл весь путь до конца!" }
             endText.text = e.line + "\n\n" + tail
@@ -637,7 +641,7 @@ class QuestActivity : AppCompatActivity() {
                 val a = list.getJSONObject(i)
                 ach.addView(TextView(this@QuestActivity).apply {
                     text = "🏅 Награда: ${a.optString("icon")} ${a.optString("title")}"
-                    textSize = 16f; typeface = android.graphics.Typeface.DEFAULT_BOLD; setTextColor(theme.onCta)
+                    textSize = 16f; typeface = Fonts.semibold(context); setTextColor(theme.onCta)
                     background = AppTheme.gradientCta(theme, d); setPadding((14 * d).toInt(), (8 * d).toInt(), (14 * d).toInt(), (8 * d).toInt())
                     layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = (8 * d).toInt() }
                     alpha = 0f; animate().alpha(1f).setStartDelay(600L + i * 350L).setDuration(300).start(); postDelayed({ Anim.pop(this) }, 600L + i * 350L)

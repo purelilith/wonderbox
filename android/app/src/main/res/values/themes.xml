@@ -2,4 +2,14 @@
 <resources>
 
     <style name="Theme.MyApplication" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.Wonder" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:fontFamily">@font/hero</item>
+        <item name="fontFamily">@font/hero</item>
+        <item name="android:dialogTheme">@style/Theme.WonderDialog</item>
+    </style>
+
+    <style name="Theme.WonderDialog" parent="@android:style/Theme.Material.Light.Dialog">
+        <item name="android:fontFamily">@font/hero</item>
+    </style>
 </resources>

@@ -44,7 +44,7 @@ object Dock {
             item.addView(TextView(activity).apply {
                 text = name
                 textSize = 11f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                typeface = Fonts.semibold(context)
                 gravity = Gravity.CENTER
                 setTextColor(if (on) theme.onCta else theme.textSecondary)
             })

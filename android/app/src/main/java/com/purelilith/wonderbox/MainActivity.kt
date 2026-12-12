@@ -21,38 +21,41 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 class MainActivity : AppCompatActivity() {
 
-    companion object {
-    }
-
-    private lateinit var rootLayout: View
+    private lateinit var rootLayout: View                   // экран целиком (цвет фона)
     private lateinit var topHudBar: LinearLayout
     private lateinit var promptCapsule: LinearLayout
+    private lateinit var stepsCard: LinearLayout
     private lateinit var brandTitle: TextView
     private lateinit var brandSubtitle: TextView
+    private lateinit var stepsTitle: TextView
+    private lateinit var stepLabel: TextView
+    private lateinit var stepBar: ProgressBar
     private lateinit var avatarText: TextView
     private lateinit var profileText: TextView
     private lateinit var promptInput: EditText
     private lateinit var generateButton: Button
     private lateinit var micButton: View
     private lateinit var drawButton: View
+    private lateinit var surpriseCard: View
     private lateinit var heroRow: LinearLayout
     private lateinit var heroPreview: ImageView
     private lateinit var clearHeroButton: Button
     private lateinit var statusText: TextView
     private lateinit var progress: ProgressBar
     private lateinit var themeRow: LinearLayout
+    private lateinit var logo: ImageView
 
+    private var mascotCustom = false                        // есть ли твоя картинка img_mascot
     private var art = JSONObject()                          // рисунки ребёнка: hero, enemy, item, background
     private var lastMessage: String? = null
     private var lastBlocked = false
     private var loadingDialog: android.app.Dialog? = null
     private var loadingText: TextView? = null
     private var difficulty = "normal"                       // easy | normal | hard
+    private var diffTouched = false                         // выбрал ли ребёнок сложность сам
     private val picked = mutableMapOf<String, String>()     // выбранные подсказки: тема / герой / цель
 
     private val handler = Handler(Looper.getMainLooper())
@@ -77,7 +80,6 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == RESULT_OK) {
-            // новые рисунки заменяют старые, пустые вкладки ничего не стирают
             val fresh = JSONObject(result.data?.getStringExtra("art") ?: "{}")
             fresh.keys().forEach { art.put(it, fresh.getString(it)) }
             showHeroPreview()
@@ -98,9 +100,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Если в res/drawable есть картинка с таким именем, показываем её, иначе остаётся смайлик. */
+    private fun art(name: String, img: ImageView, fallback: View? = null): Boolean {
+        val id = resources.getIdentifier(name, "drawable", packageName)
+        if (id == 0) return false
+        img.setImageResource(id)
+        img.visibility = View.VISIBLE
+        fallback?.visibility = View.GONE
+        return true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Регистрация по нику: без токена сначала показываем экран входа
         if (Session.token(this) == null) {
             startActivity(Intent(this, LoginActivity::class.java))
             finish()
@@ -108,11 +119,15 @@ class MainActivity : AppCompatActivity() {
         }
         setContentView(R.layout.activity_main)
 
-        rootLayout = findViewById(R.id.mainRoot)
+        rootLayout = findViewById(R.id.screenRoot)
         topHudBar = findViewById(R.id.topHudBar)
         promptCapsule = findViewById(R.id.promptCapsule)
+        stepsCard = findViewById(R.id.stepsCard)
         brandTitle = findViewById(R.id.brandTitle)
         brandSubtitle = findViewById(R.id.brandSubtitle)
+        stepsTitle = findViewById(R.id.stepsTitle)
+        stepLabel = findViewById(R.id.stepLabel)
+        stepBar = findViewById(R.id.stepBar)
         avatarText = findViewById(R.id.avatarText)
         profileText = findViewById(R.id.profileText)
         promptInput = findViewById(R.id.promptInput)
@@ -120,26 +135,33 @@ class MainActivity : AppCompatActivity() {
         generateButton = findViewById(R.id.generateButton)
         micButton = findViewById(R.id.micButton)
         drawButton = findViewById(R.id.drawButton)
+        surpriseCard = findViewById(R.id.surpriseCard)
         heroRow = findViewById(R.id.heroRow)
         heroPreview = findViewById(R.id.heroPreview)
         clearHeroButton = findViewById(R.id.clearHeroButton)
         statusText = findViewById(R.id.statusText)
         progress = findViewById(R.id.progress)
         themeRow = findViewById(R.id.themeRow)
+        logo = findViewById(R.id.logo)
 
         val nick = Session.nickname(this)
-        val avatar = Session.avatar(this)
-        avatarText.text = avatar
+        avatarText.text = Session.avatar(this)
         profileText.text = if (nick.isNotBlank()) nick else "KidGamer"
 
-        findViewById<View>(R.id.logo).setOnLongClickListener {
+        // Твои картинки (необязательно): если файла нет, всё работает на смайликах
+        art("bg_wallpaper", findViewById(R.id.wallpaper))
+        mascotCustom = art("img_mascot", logo)
+        art("img_voice", findViewById(R.id.micImg), findViewById(R.id.micIcon))
+        art("img_draw", findViewById(R.id.drawImg), findViewById(R.id.drawIcon))
+        art("img_surprise", findViewById(R.id.surpriseImg), findViewById(R.id.surpriseIcon))
+
+        logo.setOnLongClickListener {
             Api.showServerDialog(this)
             true
         }
 
-        Ui.fitSystemBars(rootLayout)
+        Ui.fitSystemBars(findViewById(R.id.mainRoot))
         Dock.attach(this, findViewById(R.id.dockHost), Dock.HOME)
-        // ☰ в шапке открывает профиль
         findViewById<View>(R.id.menuHudButton).setOnClickListener {
             startActivity(Intent(this, ProfileActivity::class.java))
         }
@@ -148,14 +170,9 @@ class MainActivity : AppCompatActivity() {
             val prompt = promptInput.text.toString().trim()
             if (prompt.isNotEmpty() || art.length() > 0) generate(prompt)
         }
-
         micButton.setOnClickListener { startVoice() }
-
-        val openDraw = View.OnClickListener {
-            drawLauncher.launch(Intent(this, DrawActivity::class.java))
-        }
-        drawButton.setOnClickListener(openDraw)
-
+        drawButton.setOnClickListener { drawLauncher.launch(Intent(this, DrawActivity::class.java)) }
+        surpriseCard.setOnClickListener { surprise() }
         clearHeroButton.setOnClickListener {
             art = JSONObject()
             showHeroPreview()
@@ -177,9 +194,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildThemeSwitcher() {
-        AppTheme.buildThemeDots(themeRow, this, 44) {
+        AppTheme.buildThemeDots(themeRow, this, 26) {
             buildThemeSwitcher()
             applyTheme()
+            rebuildHints()
         }
     }
 
@@ -188,22 +206,26 @@ class MainActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
 
         rootLayout.setBackgroundColor(theme.bgScreen)
-        findViewById<ImageView>(R.id.logo).setImageResource(theme.islandRes)
+        AppTheme.applySystemBars(this)
+        if (!mascotCustom) logo.setImageResource(theme.islandRes)
         avatarText.background = AppTheme.shape(theme.lightFill, theme.lightStroke, 2f, 14f, density)
         AppTheme.tintLight(rootLayout, theme, density)
-        topHudBar.background = AppTheme.shape(theme.bgHud, theme.border, 1.5f, 18f, density)
-        promptCapsule.background = AppTheme.shape(theme.bgBar, theme.border, 1.5f, 20f, density)
+        topHudBar.background = AppTheme.shape(theme.bgHud, theme.border, 1.5f, 22f, density)
+        AppTheme.styleCard(promptCapsule, theme, density)
+        AppTheme.styleCard(stepsCard, theme, density)
+        AppTheme.styleCard(heroRow, theme, density)
 
         brandTitle.setTextColor(theme.titleGold)
         brandSubtitle.setTextColor(theme.textPrimary)
         profileText.setTextColor(theme.textPrimary)
+        stepsTitle.setTextColor(theme.textPrimary)
+        stepLabel.setTextColor(theme.textSecondary)
+        stepBar.progressTintList = android.content.res.ColorStateList.valueOf(theme.ctaEnd)
+        stepBar.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(theme.border)
         AppTheme.styleLabel(statusText, theme, secondary = true)
 
         AppTheme.styleLightInput(promptInput, density)
         AppTheme.styleCtaButton(generateButton, theme, density)
-        drawButton.background = AppTheme.gradientCta(theme, density)
-        drawButton.setPadding(0, 0, 0, 0)
-        AppTheme.styleCard(heroRow, theme, density)
         Dock.attach(this, findViewById(R.id.dockHost), Dock.HOME)
     }
 
@@ -251,14 +273,14 @@ class MainActivity : AppCompatActivity() {
             val finalJson = gameJson?.let { withArt(it) }
             runOnUiThread {
                 setLoading(false)
-                if (authFailed) {                        // сервер не узнал ребёнка: на экран входа, игру не открываем
+                if (authFailed) {
                     Api.relogin(this)
                     return@runOnUiThread
                 }
                 val notice = lastMessage ?: if (isFallback) "Нет связи 📡 Вот игра на запас" else null
                 lastMessage = null
                 if (lastBlocked || finalJson == null) notice?.let { Popup.toast(this, it) }
-                if (lastBlocked) {                       // неподходящая просьба: игру не открываем
+                if (lastBlocked) {
                     lastBlocked = false
                     promptInput.setText("")
                     return@runOnUiThread
@@ -271,11 +293,9 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    /** Квест из 3 мини-игр от сервера (с токеном). Сбой -> исключение -> запасной шаблон. */
     private fun requestGame(prompt: String): String {
         val body = JSONObject().put("prompt", prompt).put("difficulty", difficulty)
         art.optString("hero").takeIf { it.isNotEmpty() }?.let { body.put("sprite", it) }
-        // сервер ждёт модель до 2 x 30 с, поэтому приложение ждёт дольше: 75 с
         val r = Api.call(this, "POST", "/quest", body, 75000)
         if (r.code == 401) throw AuthException()
         if (!r.ok) throw RuntimeException(r.error())
@@ -285,7 +305,6 @@ class MainActivity : AppCompatActivity() {
         return j.getJSONObject("game").toString()
     }
 
-    /** Рисунки кладутся в квест один раз (не в каждый уровень), чтобы игра не была слишком тяжёлой. */
     private fun withArt(gameJson: String): String {
         if (art.length() == 0) return gameJson
         return JSONObject(gameJson).put("art", art).toString()
@@ -295,6 +314,7 @@ class MainActivity : AppCompatActivity() {
         generateButton.isEnabled = !on
         micButton.isEnabled = !on
         drawButton.isEnabled = !on
+        surpriseCard.isEnabled = !on
         handler.removeCallbacks(stepRunnable)
         if (on) {
             val (dialog, label) = Popup.loading(this, steps[0])
@@ -307,22 +327,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** После успешного создания поле, подсказки и рисунок очищаются: следующая идея с чистого листа. */
     private fun clearForm() {
         promptInput.setText("")
         picked.clear()
+        difficulty = "normal"; diffTouched = false
         art = JSONObject()
         showHeroPreview()
         rebuildHints()
     }
 
-    // ---------- подсказки: тема -> герой -> цель (ФТ-1, ФТ-4). Писать своё можно всегда ----------
-    // Список тем лежит в backend/themes.json. Приложение берёт его с сервера (GET /themes),
-    // а если сервера нет, из assets/themes.json. Новая тема = строка в файле, приложение не пересобирается.
+    // ---------- шаги: 1 тема -> 2 герой -> 3 цель -> 4 сложность. Писать своё можно всегда ----------
     private var hintBox: LinearLayout? = null
     private var themesJson: JSONObject? = null
 
-    /** Совсем запасной список, если нет ни сервера, ни файла themes.json в assets. */
     private fun builtinThemes(): JSONObject = JSONObject(
         """{"themes":[{"icon":"🚀","name":"космос","heroes":[]},{"icon":"🌊","name":"море","heroes":[]},
         {"icon":"🪄","name":"магия","heroes":[]},{"icon":"🦖","name":"динозавры","heroes":[]},
@@ -345,7 +362,6 @@ class MainActivity : AppCompatActivity() {
                     runOnUiThread { themesJson = fresh; rebuildHints() }
                 }
             } catch (e: Exception) {
-                // без сети остаются подсказки из файла
             }
         }.start()
     }
@@ -360,8 +376,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun chip(label: String, on: Boolean, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
-        textSize = 14f
-        setPadding(26, 10, 26, 10)
+        textSize = 15f
+        setPadding(30, 14, 30, 14)
         layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(5, 0, 5, 0) }
         chipLook(this, on)
         setOnClickListener { onClick() }
@@ -378,7 +394,16 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    /** Выбранные подсказки превращаются в короткую фразу в поле ввода; её можно дописать руками. */
+    private fun header(box: LinearLayout, text: String) {
+        box.addView(TextView(this).apply {
+            this.text = text
+            textSize = 16f
+            typeface = Fonts.semibold(context)
+            setTextColor(AppTheme.current(this@MainActivity).titleGold)
+            setPadding(4, 14, 0, 2)
+        })
+    }
+
     private fun fillPromptFromPicks() {
         val parts = mutableListOf<String>()
         picked["theme"]?.let { parts += it }
@@ -387,6 +412,7 @@ class MainActivity : AppCompatActivity() {
         promptInput.setText(parts.joinToString(", "))
     }
 
+    /** Каждый следующий шаг появляется после выбора предыдущего. */
     private fun rebuildHints() {
         val box = hintBox ?: return
         box.removeAllViews()
@@ -394,8 +420,12 @@ class MainActivity : AppCompatActivity() {
         val themes = data.optJSONArray("themes") ?: JSONArray()
         val goals = data.optJSONArray("goals") ?: JSONArray()
         val pickedTheme = picked["theme"]
+        val theme = (0 until themes.length()).map { themes.getJSONObject(it) }.firstOrNull { it.getString("name") == pickedTheme }
+        val heroes = theme?.optJSONArray("heroes")
+        val hasHeroes = heroes != null && heroes.length() > 0
 
         // 1) тема
+        header(box, "1️⃣ Какая тема?")
         chipRow(box, (0 until themes.length()).map { i ->
             val t = themes.getJSONObject(i)
             val name = t.getString("name")
@@ -407,11 +437,10 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        // 2) герой: показывается, когда выбрана тема
-        val theme = (0 until themes.length()).map { themes.getJSONObject(it) }.firstOrNull { it.getString("name") == pickedTheme }
-        val heroes = theme?.optJSONArray("heroes")
-        if (heroes != null && heroes.length() > 0) {
-            chipRow(box, (0 until heroes.length()).map { i ->
+        // 2) герой
+        if (pickedTheme != null && hasHeroes) {
+            header(box, "2️⃣ Кто герой?")
+            chipRow(box, (0 until heroes!!.length()).map { i ->
                 val h = heroes.getJSONObject(i)
                 val name = h.getString("name")
                 chip("${h.getString("emoji")} $name", picked["hero"] == name) {
@@ -423,7 +452,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         // 3) цель
-        if (goals.length() > 0) {
+        val goalStep = pickedTheme != null && (!hasHeroes || picked["hero"] != null)
+        if (goalStep && goals.length() > 0) {
+            header(box, "3️⃣ Что нужно сделать?")
             chipRow(box, (0 until goals.length()).map { i ->
                 val g = goals.getJSONObject(i)
                 val name = g.getString("name")
@@ -435,17 +466,27 @@ class MainActivity : AppCompatActivity() {
             })
         }
 
-        // 4) сложность (🐢 -> 🙂 -> 🚀) и «Удиви меня»
-        val levels = listOf("🐢" to "easy", "🙂" to "normal", "🚀" to "hard")
-        val diff = chip("${levels.first { it.second == difficulty }.first} сложность", false) {
-            difficulty = levels[(levels.indexOfFirst { it.second == difficulty } + 1) % 3].second
-            rebuildHints()
+        // 4) сложность
+        val diffStep = goalStep && (goals.length() == 0 || picked["goal"] != null)
+        if (diffStep) {
+            header(box, "4️⃣ Насколько сложно?")
+            chipRow(box, listOf("easy" to "🐢 Легко", "normal" to "🙂 Средне", "hard" to "🚀 Сложно").map { (key, label) ->
+                chip(label, diffTouched && difficulty == key) {
+                    difficulty = key; diffTouched = true
+                    rebuildHints()
+                }
+            })
         }
-        val surpriseChip = chip("🎲 Удиви меня", false) { surprise() }   // имя другое, чтобы не путать с функцией surprise()
-        chipRow(box, listOf(diff, surpriseChip))
+
+        val done = (if (pickedTheme != null) 1 else 0) +
+            (if (goalStep) 1 else 0) +
+            (if (picked["goal"] != null) 1 else 0) +
+            (if (diffTouched) 1 else 0)
+        stepBar.progress = done
+        stepLabel.text = "$done из 4"
     }
 
-    /** Случайные тема, герой и цель из подсказок: игра создаётся сразу. */
+    /** Случайные тема, герой и цель: игра создаётся сразу. */
     private fun surprise() {
         val data = themesJson ?: return
         val themes = data.optJSONArray("themes") ?: return
@@ -467,13 +508,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildHints() {
-        val parent = promptCapsule.parent as? android.view.ViewGroup ?: return
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        hintBox = box
-        parent.addView(box, parent.indexOfChild(promptCapsule) + 1)
-        // при открытии клавиатуры прокручиваем экран, чтобы поле ввода было видно
+        hintBox = findViewById(R.id.hintBox)
         promptInput.setOnFocusChangeListener { _, f ->
-            if (f) promptInput.postDelayed({ findViewById<android.widget.ScrollView>(R.id.mainScroll)?.smoothScrollTo(0, promptCapsule.top) }, 300)
+            if (f) promptInput.postDelayed({ findViewById<android.widget.ScrollView>(R.id.mainScroll)?.smoothScrollTo(0, 0) }, 300)
         }
         loadThemes()
         rebuildHints()

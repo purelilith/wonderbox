@@ -61,7 +61,7 @@ class FeedActivity : AppCompatActivity() {
         val theme = AppTheme.current(this)
 
         val root = findViewById<View>(R.id.feedRoot)
-        root.setBackgroundColor(theme.bgScreen)
+        AppTheme.applyWallpaper(this)
         Ui.fitSystemBars(root)
         Dock.attach(this, findViewById(R.id.dockHost), Dock.FEED)
 

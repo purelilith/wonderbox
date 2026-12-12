@@ -26,6 +26,7 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var nickInput: EditText
     private lateinit var goButton: Button
     private lateinit var errorText: TextView
+    private lateinit var card: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,6 +45,17 @@ class LoginActivity : AppCompatActivity() {
         nickInput = findViewById(R.id.nickInput)
         goButton = findViewById(R.id.goButton)
         errorText = findViewById(R.id.errorText)
+
+        card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            val p = (16 * resources.displayMetrics.density).toInt()
+            setPadding(p, p, p, p)
+        }
+        val root = rootLayout as LinearLayout
+        val first = root.indexOfChild(findViewById(R.id.titleText))
+        (first until root.childCount).map { root.getChildAt(it) }.forEach { root.removeView(it); card.addView(it) }
+        root.addView(card, LinearLayout.LayoutParams(-1, -2))
 
         findViewById<View>(R.id.brandTitle).setOnLongClickListener {
             Api.showServerDialog(this)
@@ -95,7 +107,8 @@ class LoginActivity : AppCompatActivity() {
     private fun applyTheme() {
         val theme = AppTheme.current(this)
         val density = resources.displayMetrics.density
-        rootLayout.setBackgroundColor(theme.bgScreen)
+        AppTheme.applyWallpaper(this)
+        AppTheme.styleCard(card, theme, density)
         findViewById<ImageView>(R.id.logo).setImageResource(theme.islandRes)
         AppTheme.buildThemeDots(findViewById(R.id.themeRow), this, 44) { applyTheme() }
         brandTitle.setTextColor(theme.titleGold)

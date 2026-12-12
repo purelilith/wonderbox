@@ -42,8 +42,9 @@ class StudioActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(t.bgScreen) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         setContentView(root)
+        AppTheme.applyWallpaper(this)
         Ui.fitSystemBars(root)
 
         val scroll = ScrollView(this).apply { isFillViewport = true }
@@ -62,13 +63,15 @@ class StudioActivity : AppCompatActivity() {
 
         editor = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         col.addView(editor)
+        editor.setPadding(p(14), p(14), p(14), p(14))
+        editor.background = AppTheme.shape(t.bgBar, t.border, 1.5f, 18f, d)
 
         // --- командная строка: текст + 🎤 + ✨ ---
         editor.addView(label("🎙 Что поменять?", 15f, true, t.textPrimary))
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         cmd = input("Например: сделай сюжет про космос", false)
         bar.addView(cmd, LinearLayout.LayoutParams(0, -2, 1f))
-        bar.addView(btn("🎤") {
+        bar.addView(btn("🎤", tile = R.drawable.bg_tile_blue) {
             val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
@@ -76,7 +79,7 @@ class StudioActivity : AppCompatActivity() {
             }
             try { voice.launch(i) } catch (e: Exception) { toast("Голос не поддерживается на этом телефоне") }
         }, LinearLayout.LayoutParams(p(52), p(48)).apply { leftMargin = p(6) })
-        bar.addView(btn("✨") { cmd.text.toString().trim().takeIf { it.isNotEmpty() }?.let { apply(it) } },
+        bar.addView(btn("✨", tile = R.drawable.bg_tile_orange) { cmd.text.toString().trim().takeIf { it.isNotEmpty() }?.let { apply(it) } },
             LinearLayout.LayoutParams(p(52), p(48)).apply { leftMargin = p(6) })
         editor.addView(bar)
 
@@ -240,7 +243,7 @@ class StudioActivity : AppCompatActivity() {
     private fun toast(s: String) = Popup.toast(this, s)
 
     private fun label(s: String, size: Float, bold: Boolean, color: Int) = TextView(this).apply {
-        text = s; textSize = size; setTextColor(color); if (bold) typeface = Typeface.DEFAULT_BOLD
+        text = s; textSize = size; setTextColor(color); if (bold) typeface = Fonts.semibold(context)
     }
 
     private fun input(hint: String, multi: Boolean) = EditText(this).apply {
@@ -249,15 +252,16 @@ class StudioActivity : AppCompatActivity() {
         AppTheme.styleLightInput(this, d)
     }
 
-    private fun btn(text: String, cta: Boolean = false, onClick: () -> Unit) = TextView(this).apply {
-        this.text = text; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+    private fun btn(text: String, cta: Boolean = false, tile: Int = 0, onClick: () -> Unit) = TextView(this).apply {
+        this.text = text; textSize = 16f; typeface = Fonts.semibold(context); gravity = Gravity.CENTER
         setTextColor(if (cta) t.onCta else t.textPrimary)
         background = if (cta) AppTheme.gradientCta(t, d) else AppTheme.shape(t.bgBar, t.border, 1.5f, 16f, d)
+        if (tile != 0) setBackgroundResource(tile)
         setOnClickListener { onClick() }
     }
 
     private fun chip(text: String, onClick: () -> Unit) = TextView(this).apply {
-        this.text = text; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(t.textPrimary)
+        this.text = text; textSize = 14f; typeface = Fonts.semibold(context); setTextColor(t.textPrimary)
         setPadding(p(14), p(10), p(14), p(10))
         background = AppTheme.shape(t.bgBar, t.border, 1.5f, 18f, d)
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = p(8) }

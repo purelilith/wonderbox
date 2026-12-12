@@ -56,7 +56,7 @@ class ProfileActivity : AppCompatActivity() {
 
     private fun applyTheme() {
         val t = AppTheme.current(this); val d = resources.displayMetrics.density
-        findViewById<View>(R.id.profileRoot).setBackgroundColor(t.bgScreen)
+        AppTheme.applyWallpaper(this)
         findViewById<View>(R.id.headerCard).background = AppTheme.shape(t.bgHud, t.border, 1.5f, 22f, d)
         findViewById<TextView>(R.id.profileAvatar).apply { text = Session.avatar(this@ProfileActivity); background = AppTheme.shape(t.lightFill, t.lightStroke, 2f, 18f, d) }
         findViewById<TextView>(R.id.profileNick).apply { text = Session.nickname(this@ProfileActivity); setTextColor(t.textPrimary) }
@@ -75,7 +75,7 @@ class ProfileActivity : AppCompatActivity() {
         tabs.forEachIndexed { i, label ->
             val on = i == tab
             box.addView(TextView(this).apply {
-                text = label; textSize = 15f; typeface = android.graphics.Typeface.DEFAULT_BOLD; gravity = android.view.Gravity.CENTER
+                text = label; textSize = 15f; typeface = Fonts.semibold(context); gravity = android.view.Gravity.CENTER
                 setTextColor(if (on) t.onCta else t.textSecondary)
                 background = if (on) AppTheme.gradientCta(t, d) else AppTheme.shape(t.bgBar, t.border, 1.5f, 18f, d)
                 layoutParams = LinearLayout.LayoutParams(0, (44 * d).toInt(), 1f).apply { setMargins((3 * d).toInt(), 0, (3 * d).toInt(), 0) }

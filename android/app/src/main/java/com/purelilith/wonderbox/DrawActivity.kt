@@ -38,7 +38,7 @@ class DrawActivity : AppCompatActivity() {
         val theme = AppTheme.current(this)
         val density = resources.displayMetrics.density
 
-        findViewById<View>(R.id.drawRoot).setBackgroundColor(theme.bgScreen)
+        AppTheme.applyWallpaper(this)
 
         // Шапка в цвете темы
         val title = findViewById<TextView>(R.id.drawTitle)

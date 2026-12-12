@@ -56,6 +56,7 @@
 
   // ---------- 2. Старт и перезапуск ----------
   function start(raw, demo) {
+    if (document.fonts && document.fonts.load) { document.fonts.load('400 20px Hero'); document.fonts.load('600 20px Hero'); }
     cfg = normalize(raw);
     cfg.demo = !!demo;
     cfg.scene = pickScene(cfg);
@@ -448,7 +449,7 @@
     if (img && img.complete && img.naturalWidth > 0) {
       ctx.drawImage(img, -r, -r, r * 2, r * 2);
     } else {
-      ctx.font = Math.round(r * 1.8) + 'px sans-serif';
+      ctx.font = Math.round(r * 1.8) + 'px Hero, sans-serif';
       ctx.fillStyle = '#333';
       ctx.fillText(emoji, 0, 0);
     }
@@ -511,7 +512,7 @@
     }
     ctx.globalAlpha = 1;
 
-    ctx.font = 'bold ' + Math.round(unit * 0.75) + 'px sans-serif';
+    ctx.font = 'bold ' + Math.round(unit * 0.75) + 'px Hero, sans-serif';
     ctx.lineWidth = Math.max(2, unit * 0.1);
     ctx.strokeStyle = 'rgba(0,0,0,0.45)';
     for (const p of g.pops) {
@@ -533,7 +534,7 @@
       ctx.fillRect(0, 0, W, unit * 1.3);
     }
     ctx.fillStyle = '#222';
-    ctx.font = Math.round(unit * 0.7) + 'px sans-serif';
+    ctx.font = Math.round(unit * 0.7) + 'px Hero, sans-serif';
     ctx.textAlign = 'left';
     const icon = T === 'dodger' ? '⏱' : '⭐';
     ctx.fillText(icon + ' ' + g.score + '/' + cfg.goal, unit * 0.4, unit * 0.7);
@@ -542,7 +543,7 @@
 
     if (g.t < 2 && !g.over) {
       ctx.textAlign = 'center';
-      ctx.font = 'bold ' + Math.round(unit * 0.8) + 'px sans-serif';
+      ctx.font = 'bold ' + Math.round(unit * 0.8) + 'px Hero, sans-serif';
       ctx.fillText(cfg.title, W / 2, unit * 2);
     }
 
@@ -550,9 +551,9 @@
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.fillRect(0, 0, W, H);
       ctx.textAlign = 'center';
-      ctx.font = Math.round(unit * 3) + 'px sans-serif';
+      ctx.font = Math.round(unit * 3) + 'px Hero, sans-serif';
       ctx.fillText(g.won ? '🎉' : '😢', W / 2, H / 2 - unit);
-      ctx.font = Math.round(unit * 1.5) + 'px sans-serif';
+      ctx.font = Math.round(unit * 1.5) + 'px Hero, sans-serif';
       ctx.fillText('🔁', W / 2, H / 2 + unit * 2);
     }
 

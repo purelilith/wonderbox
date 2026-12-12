@@ -15,3 +15,8 @@ for f in (root / "engine").iterdir():
 # Темы нужны приложению как запасной список, пока сервер недоступен
 shutil.copy2(root / "backend" / "themes.json", dst / "themes.json")
 print("copied themes.json")
+
+fonts = root / "engine" / "fonts"
+if fonts.exists():
+    shutil.copytree(fonts, dst / "fonts", dirs_exist_ok=True)
+    print("copied fonts")

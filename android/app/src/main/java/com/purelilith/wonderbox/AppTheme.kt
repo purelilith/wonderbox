@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.TextView
 import android.view.ViewGroup
 
@@ -130,6 +131,42 @@ object AppTheme {
         shape = GradientDrawable.OVAL
         setColor(fillColor)
         setStroke((strokeWidthDp * density).toInt().coerceAtLeast(1), strokeColor)
+    }
+
+    /** Статус-бар и панель навигации в цвет темы. */
+    fun applySystemBars(activity: Activity) {
+        val c = current(activity).bgScreen
+        val w = activity.window
+        w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(c))
+        @Suppress("DEPRECATION") run {
+            w.statusBarColor = c
+            w.navigationBarColor = c
+        }
+        val light = androidx.core.graphics.ColorUtils.calculateLuminance(c) > 0.5
+        val ctl = androidx.core.view.WindowCompat.getInsetsController(w, w.decorView)
+        ctl.isAppearanceLightStatusBars = light
+        ctl.isAppearanceLightNavigationBars = light
+    }
+
+    /** Обои и цвет темы под всем экраном. Корень экрана становится прозрачным. */
+    fun applyWallpaper(activity: Activity) {
+        val theme = current(activity)
+        applySystemBars(activity)
+        val content = activity.findViewById<ViewGroup>(android.R.id.content)
+        content.setBackgroundColor(theme.bgScreen)
+        for (i in 0 until content.childCount) {
+            val c = content.getChildAt(i)
+            if (c.tag != "wallpaper") c.background = null
+        }
+        if (content.findViewWithTag<View>("wallpaper") != null) return
+        val id = activity.resources.getIdentifier("bg_wallpaper", "drawable", activity.packageName)
+        if (id == 0) return
+        content.addView(ImageView(activity).apply {
+            tag = "wallpaper"
+            setImageResource(id)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, 0, ViewGroup.LayoutParams(-1, -1))
     }
 
     fun styleCtaButton(btn: Button, theme: AccentTheme, density: Float) {
