@@ -115,16 +115,18 @@ _COUNTS = """
 """
 
 
-def feed(uid: int, scope: str, limit: int, offset: int):
+def feed(uid: int, scope: str, limit: int, offset: int, seed: int = 0):
     """scope: all (общая лента) | mine (мои игры) | saved (избранное)."""
     where = {"all": "1=1", "mine": "g.user_id = :uid",
              "saved": "g.id IN (SELECT game_id FROM saves WHERE user_id = :uid)"}[scope]
+    # seed = 0: новые сверху; иначе «случайный» порядок, одинаковый для одного seed (страницы не повторяются)
+    order = "g.id DESC" if seed == 0 or scope != "all" else "((g.id * ((:seed % 9973) + 1) * 2654435761 + :seed) % 1000003), g.id"
     with conn() as c:
         return c.execute(
             f"""SELECT g.id, g.title, g.template, g.hero_emoji, g.thumb, g.spec, u.nickname, u.avatar, {_COUNTS}
                 FROM games g JOIN users u ON u.id = g.user_id
-                WHERE {where} ORDER BY g.id DESC LIMIT :limit OFFSET :offset""",
-            {"uid": uid, "limit": limit, "offset": offset},
+                WHERE {where} ORDER BY {order} LIMIT :limit OFFSET :offset""",
+            {"uid": uid, "limit": limit, "offset": offset, "seed": seed},
         ).fetchall()
 
 

@@ -117,6 +117,14 @@ def validate_quest(q: Quest) -> Optional[str]:
     for text in (q.title, q.intro, q.teaser, q.ending):
         if text and (r := check_text(text)):
             return r
+    texts = [q.bad_ending]
+    for f in q.forks:
+        texts += [f.question, f.a.label, f.a.tone, f.b.label, f.b.tone]
+        if not (check_emoji(f.a.emoji) and check_emoji(f.b.emoji)):
+            return "Здесь должны быть настоящие смайлики 🙂"
+    for text in texts:
+        if text and (r := check_text(text)):
+            return r
     if q.trophy and not check_emoji(q.trophy):
         return "Здесь должны быть настоящие смайлики 🙂"
     for lvl in q.levels:

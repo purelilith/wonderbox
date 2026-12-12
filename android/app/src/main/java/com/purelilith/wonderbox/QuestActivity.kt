@@ -1,18 +1,23 @@
 package com.purelilith.wonderbox
 
 import android.animation.Animator
+import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.speech.RecognizerIntent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
@@ -43,6 +48,28 @@ class QuestActivity : AppCompatActivity() {
     private var likes = 0
     private var saves = 0
     private var finishData: JSONObject? = null
+
+    // Режим автора: квест только что сделан ребёнком. Можно править уровень и отправлять в ленту.
+    private var creator = false
+    private lateinit var menuBtn: TextView
+    private var busy = false
+    private val history = ArrayDeque<String>()      // снимки квеста для «Вернуть как было»
+    private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == Activity.RESULT_OK) {
+            r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+                ?.takeIf { it.isNotBlank() }?.let { editLevel(it) }
+        }
+    }
+
+    // Развилки и статистика прохождения: от них зависят текст главы, сложность уровня и концовка
+    private val chosen = HashMap<Int, Choice>()      // номер уровня -> выбранное действие
+    private var fails = 0                            // сколько раз проиграл
+    private var livesLost = 0                        // сколько жизней потеряно на выигранных уровнях
+    private var closeCall = false                    // победа на последней жизни
+    private var bonusPicks = 0                       // сколько раз выбрал «сокровища»
+    private var badPicks = 0                         // сколько раз выбрал «плохой» путь (решает нейросеть)
+    private var curStartLives = 3
+    @Volatile private var statLives = -1             // жизней осталось в конце попытки (приходит из движка)
     private val levels: JSONArray get() = quest.getJSONArray("levels")
 
     private fun str(o: JSONObject, k: String): String = if (o.isNull(k)) "" else o.optString(k, "").takeIf { it != "null" } ?: ""
@@ -80,6 +107,11 @@ class QuestActivity : AppCompatActivity() {
         loadingBox.visibility = View.VISIBLE
         pager.visibility = View.INVISIBLE
 
+        creator = intent.getBooleanExtra("creator", false)
+        menuBtn = findViewById(R.id.menuButton)
+        menuBtn.setTextColor(theme.textPrimary)
+        menuBtn.background = AppTheme.circle(theme.bgBar, theme.border, 1.5f, d)
+        menuBtn.setOnClickListener { if (creator) showMenu() else askRemix() }
         val raw = intent.getStringExtra("game_json")
         gameId = intent.getIntExtra("id", -1)
         if (raw != null) { quest = normalize(JSONObject(raw)); begin() } else fetch()
@@ -114,12 +146,14 @@ class QuestActivity : AppCompatActivity() {
 
     private fun begin() {
         loadingBox.visibility = View.GONE
+        updateMenuButton()
         pager.visibility = View.VISIBLE
         resetPages()
     }
 
     private fun resetPages() {
         won.clear(); finishData = null
+        chosen.clear(); fails = 0; livesLost = 0; closeCall = false; bonusPicks = 0; badPicks = 0
         pages.clear()
         pages.add(Page(T.STORY, 0)); pages.add(Page(T.GAME, 0))
         adapter.notifyDataSetChanged()
@@ -130,7 +164,16 @@ class QuestActivity : AppCompatActivity() {
     /** На игре листать нельзя (пальцы заняты игрой). Откроется после победы. */
     private fun applyLock() {
         val p = pages.getOrNull(pager.currentItem)
-        pager.isUserInputEnabled = !(p != null && p.type == T.GAME && p.level !in won)
+        // нельзя листать: идёт игра или ещё не выбрана развилка перед главой
+        val locked = p != null && ((p.type == T.GAME && p.level !in won) ||
+            (p.type == T.STORY && p.level >= 1 && chosen[p.level] == null))
+        pager.isUserInputEnabled = !locked
+    }
+
+    /** Уровень с учётом выбранного действия (оригинал не меняем). */
+    private fun levelSpec(i: Int): JSONObject {
+        val base = levels.getJSONObject(i)
+        return chosen[i]?.apply(base) ?: base
     }
 
     private fun updateDots() {
@@ -156,9 +199,16 @@ class QuestActivity : AppCompatActivity() {
 
     private fun onLevelWon(level: Int) {
         if (!won.add(level)) return
+        if (statLives >= 0) {
+            livesLost += (curStartLives - statLives).coerceAtLeast(0)
+            if (curStartLives > 1 && statLives <= 1) closeCall = true
+        }
         val last = level + 1 >= levels.length()
-        if (!last) { pages.add(Page(T.STORY, level + 1)); pages.add(Page(T.GAME, level + 1)); adapter.notifyItemRangeInserted(pages.size - 2, 2) }
-        else { pages.add(Page(T.ENDING, levels.length())); adapter.notifyItemInserted(pages.size - 1); sendFinish() }
+        val exists = pages.any { if (last) it.type == T.ENDING else it.level == level + 1 }
+        if (!exists) {
+            if (!last) { pages.add(Page(T.STORY, level + 1)); pages.add(Page(T.GAME, level + 1)); adapter.notifyItemRangeInserted(pages.size - 2, 2) }
+            else { pages.add(Page(T.ENDING, levels.length())); adapter.notifyItemInserted(pages.size - 1); sendFinish() }
+        }
         applyLock(); updateDots()
         (holderAt(pager.currentItem) as? GameVH)?.showWin(last)
     }
@@ -184,6 +234,140 @@ class QuestActivity : AppCompatActivity() {
                 if (kind == "like") { liked = !liked; likes += if (liked) 1 else -1 } else { saved = !saved; saves += if (saved) 1 else -1 }
                 redraw(); Toast.makeText(this, "Не получилось, попробуй ещё раз 🙂", Toast.LENGTH_SHORT).show()
             }
+        }.start()
+    }
+
+    // ---------- режим автора: правки уровня и публикация ----------
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+
+    /** Уровень, на котором сейчас ребёнок (для предыстории и игры это один и тот же номер). */
+    private fun curLevel(): Int = (pages.getOrNull(pager.currentItem)?.level ?: 0).coerceAtMost(levels.length() - 1)
+
+    /** После правки перерисовываем страницы: игра уровня запустится заново с новыми числами. */
+    private fun refresh() {
+        won.remove(curLevel())
+        adapter.notifyDataSetChanged()
+        applyLock(); updateDots()
+        pager.post { holderAt(pager.currentItem)?.onSelected() }
+    }
+
+    /** ⚙️ у автора, 🔀 у чужого квеста (из ленты, избранного, профиля). Без квеста с сервера кнопки нет. */
+    private fun updateMenuButton() {
+        menuBtn.text = if (creator) "⚙️" else "🔀"
+        menuBtn.contentDescription = if (creator) "Править квест" else "Переделать по-своему"
+        menuBtn.visibility = if (creator || gameId >= 0) View.VISIBLE else View.INVISIBLE
+    }
+
+    /** Ремикс: делаем свою копию. Оригинал не меняется, лайки и прохождения копии отдельные, в ленту она уйдёт как квест автора-ремиксера. */
+    private fun askRemix() {
+        if (quest.optJSONArray("levels") == null) return
+        AlertDialog.Builder(this).setTitle("🔀 Переделать по-своему?")
+            .setMessage("Это будет твоя копия: меняй героев, сюжет и сложность, а потом отправь в ленту как свой квест. Оригинал не изменится.")
+            .setPositiveButton("Переделать") { _, _ ->
+                creator = true
+                gameId = -1
+                liked = false; saved = false; history.clear()
+                updateMenuButton()
+                adapter.notifyDataSetChanged()
+                toast("Теперь это твоя копия 🔀 Нажми ⚙️, чтобы менять")
+            }
+            .setNegativeButton("Не надо", null).show()
+    }
+
+    private fun showMenu() {
+        val items = arrayOf("🐢 Сделать легче", "🚀 Сделать сложнее", "💬 Изменить словами", "🎤 Изменить голосом", "↩️ Вернуть как было", "📤 Отправить в ленту")
+        AlertDialog.Builder(this).setTitle("⚙️ Что сделать с уровнем ${curLevel() + 1}?")
+            .setItems(items) { _, i ->
+                when (i) { 0 -> tweak(false); 1 -> tweak(true); 2 -> askText(); 3 -> askVoice(); 4 -> undo(); else -> publish() }
+            }.setNegativeButton("Закрыть", null).show()
+    }
+
+    /** Легче/сложнее: меняет числа сразу, без сервера и нейросети. */
+    private fun tweak(harder: Boolean) {
+        val snapshot = quest.toString()
+        val l = levels.getJSONObject(curLevel())
+        val enemy = l.optJSONObject("enemy") ?: JSONObject().also { l.put("enemy", it) }
+        val d = if (harder) 1 else -1
+        val k = if (harder) 1.25 else 0.8
+        enemy.put("speed", Math.round((enemy.optDouble("speed", 1.0) * k).coerceIn(0.3, 3.0) * 100) / 100.0)
+        enemy.put("count", (enemy.optInt("count", 3) + d).coerceIn(1, 8))
+        l.put("lives", (l.optInt("lives", 3) - d).coerceIn(1, 9))
+        l.put("goal", (l.optInt("goal", 10) + 2 * d).coerceIn(3, 50))
+        if (quest.toString() == snapshot) { toast(if (harder) "Сложнее уже некуда 😅" else "Легче уже некуда 🙂"); return }
+        history.addLast(snapshot)
+        toast(if (harder) "Стало сложнее 🚀" else "Стало легче 🐢")
+        refresh()
+    }
+
+    private fun undo() {
+        if (history.isEmpty()) { toast("Нечего возвращать 🙂"); return }
+        quest = JSONObject(history.removeLast())
+        toast("Вернула как было ↩️")
+        refresh()
+    }
+
+    private fun askText() {
+        val input = EditText(this).apply { hint = "Например: другой враг"; setSingleLine() }
+        AlertDialog.Builder(this).setTitle("💬 Что поменять в этом уровне?").setView(input)
+            .setPositiveButton("Поменять") { _, _ -> input.text.toString().trim().takeIf { it.isNotEmpty() }?.let { editLevel(it) } }
+            .setNegativeButton("Отмена", null).show()
+    }
+
+    private fun askVoice() {
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Что поменять в игре?")
+        }
+        try { voiceLauncher.launch(i) } catch (e: Exception) { toast("Голос не поддерживается на этом телефоне") }
+    }
+
+    /** Правка уровня через нейросеть (/edit). Сбои сети не роняют экран. */
+    private fun editLevel(phrase: String) {
+        if (busy) return
+        busy = true
+        toast("🔧 Меняю...")
+        val snapshot = quest.toString()
+        val at = curLevel()
+        Thread {
+            var fresh: JSONObject? = null
+            var msg: String? = null
+            var changed = true
+            try {
+                val r = Api.call(this, "POST", "/edit", JSONObject().put("game", levels.getJSONObject(at)).put("phrase", phrase), 40000)
+                if (r.ok) {
+                    val j = JSONObject(r.body)
+                    fresh = j.getJSONObject("game"); changed = j.optBoolean("changed", true)
+                    msg = j.optString("message").ifBlank { null }
+                } else msg = r.error()
+            } catch (e: Exception) { msg = "Нет связи с сервером 📡" }
+            runOnUiThread {
+                busy = false
+                val nl = fresh
+                if (nl != null && changed) {
+                    history.addLast(snapshot)
+                    val oldHero = levels.getJSONObject(at).optJSONObject("hero")?.optString("emoji")
+                    levels.put(at, nl)
+                    val newHero = nl.optJSONObject("hero")?.optString("emoji")
+                    if (newHero != null && newHero != oldHero) {       // герой один на весь квест
+                        for (i in 0 until levels.length()) if (i != at) levels.getJSONObject(i).optJSONObject("hero")?.put("emoji", newHero)
+                    }
+                    refresh()
+                }
+                toast(msg ?: "Готово! ✨")
+            }
+        }.start()
+    }
+
+    private fun publish() {
+        if (busy) return
+        busy = true
+        Thread {
+            val msg = try {
+                val r = Api.call(this, "POST", "/games", JSONObject().put("quest", quest), 20000)
+                if (r.ok) "Отправлено в ленту! 🎉" else r.error()
+            } catch (e: Exception) { "Нет связи с сервером 📡" }
+            runOnUiThread { busy = false; toast(msg) }
         }.start()
     }
 
@@ -231,6 +415,12 @@ class QuestActivity : AppCompatActivity() {
         private val glow: View = v.findViewById(R.id.glow)
         private val arrow: View = v.findViewById(R.id.swipeArrow)
         private val label: TextView = v.findViewById(R.id.swipeLabel)
+        private val choiceBox: View = v.findViewById(R.id.choiceBox)
+        private val choiceHeader: TextView = v.findViewById(R.id.choiceHeader)
+        private val choiceA: TextView = v.findViewById(R.id.choiceA)
+        private val choiceB: TextView = v.findViewById(R.id.choiceB)
+        private val choiceChip: TextView = v.findViewById(R.id.choiceChip)
+        private var baseText = ""
         private var full = ""
         private var typed = false
         private var typing: Animator? = null
@@ -249,12 +439,54 @@ class QuestActivity : AppCompatActivity() {
             title.text = if (p.level == 0) str(quest, "title").ifBlank { "Квест" } else str(lvl, "title").ifBlank { "Дальше" }
             title.setTextColor(theme.titleGold)
             val story = str(lvl, "story")
-            full = if (p.level == 0) listOf(str(quest, "intro"), story).filter { it.isNotBlank() }.joinToString("\n\n") else story.ifBlank { "Что же будет дальше?" }
+            baseText = if (p.level == 0) listOf(str(quest, "intro"), story).filter { it.isNotBlank() }.joinToString("\n\n") else story.ifBlank { "Что же будет дальше?" }
+            full = chosen[p.level]?.let { it.tone + "\n\n" + baseText } ?: baseText
+            showChoice(p.level)
             text.setTextColor(theme.textPrimary)
             text.text = full
             label.setTextColor(theme.textSecondary)
             val tint = Ui.parseColor(lvl.optString("background"), theme.border)
             glow.background = AppTheme.circle((tint and 0x00FFFFFF) or 0x33000000, Color.TRANSPARENT, 0.1f, d)
+        }
+
+        /** Перед главой (кроме первой) просим выбрать действие; после выбора показываем, что изменилось. */
+        private fun showChoice(level: Int) {
+            val theme = AppTheme.current(this@QuestActivity)
+            val d = resources.displayMetrics.density
+            val picked = chosen[level]
+            val ask = level >= 1 && picked == null
+            choiceBox.visibility = if (ask) View.VISIBLE else View.GONE
+            arrow.visibility = if (ask) View.INVISIBLE else View.VISIBLE
+            label.visibility = if (ask) View.INVISIBLE else View.VISIBLE
+            choiceChip.visibility = if (picked != null) View.VISIBLE else View.GONE
+            if (picked != null) {
+                choiceChip.text = "${picked.emoji} ${picked.label}: ${picked.effect}"
+                choiceChip.setTextColor(theme.textPrimary)
+                choiceChip.background = AppTheme.shape(theme.bgBar, theme.border, 1.5f, 16f, d)
+            }
+            if (ask) {
+                choiceHeader.setTextColor(theme.titleGold)
+                val fork = Choices.forkFor(quest, level)        // развилку придумала нейросеть
+                choiceHeader.text = fork.question
+                for ((tv, c) in listOf(choiceA to fork.a, choiceB to fork.b)) {
+                    tv.text = "${c.emoji} ${c.label}\n${c.effect}"
+                    tv.setTextColor(theme.textPrimary)
+                    tv.background = AppTheme.shape(theme.bgBar, theme.border, 1.5f, 18f, d)
+                    tv.setOnClickListener { pick(level, c) }
+                }
+            }
+        }
+
+        private fun pick(level: Int, c: Choice) {
+            chosen[level] = c
+            if (c.bonus) bonusPicks++
+            if (c.bad) badPicks++
+            full = c.tone + "\n\n" + baseText
+            typing?.cancel(); typed = true
+            text.text = full
+            showChoice(level)
+            Anim.pop(choiceChip, 0.6f, 400)
+            applyLock()            // свайп вверх теперь открыт
         }
 
         override fun onSelected() {
@@ -280,7 +512,10 @@ class QuestActivity : AppCompatActivity() {
 
         inner class Bridge {
             @JavascriptInterface
-            fun onEnd(w: Boolean) { runOnUiThread { if (w) onLevelWon(level) } }
+            fun onEnd(w: Boolean) { runOnUiThread { if (w) onLevelWon(level) else fails++ } }
+
+            @JavascriptInterface
+            fun onStats(lives: Int, score: Int) { statLives = lives }
         }
 
         init {
@@ -307,7 +542,10 @@ class QuestActivity : AppCompatActivity() {
         private fun startIfNeeded() {
             if (started || !loaded || level in won) return
             started = true
-            val spec = levels.getJSONObject(level).toString()
+            val lv = levelSpec(level)
+            curStartLives = lv.optInt("lives", 3)
+            statLives = -1
+            val spec = lv.toString()
             web.evaluateJavascript("startGame(JSON.parse(${JSONObject.quote(spec)}))", null)
         }
 
@@ -346,10 +584,20 @@ class QuestActivity : AppCompatActivity() {
             val theme = AppTheme.current(this@QuestActivity)
             val d = resources.displayMetrics.density
             played = false
-            trophy.text = str(quest, "trophy").ifBlank { "🏆" }
+            // Концовка зависит от того, как шёл квест
+            val e = Endings.pick(fails, livesLost, closeCall, bonusPicks, badPicks)
+            Endings.unlock(this@QuestActivity, gameId, e.key)
+            trophy.text = e.emoji
+            endTitle.text = e.title
             endTitle.setTextColor(theme.titleGold)
             endText.setTextColor(theme.textPrimary)
-            endText.text = str(quest, "ending").ifBlank { "Ты прошёл весь путь до конца!" }
+            val tail = if (e.key == "bad") str(quest, "bad_ending").ifBlank { "Попробуй выбрать иначе, и всё получится!" }
+                       else str(quest, "ending").ifBlank { "Ты прошёл весь путь до конца!" }
+            endText.text = e.line + "\n\n" + tail
+            itemView.findViewById<TextView>(R.id.endingsRow).apply {
+                setTextColor(theme.textSecondary)
+                text = Endings.summary(this@QuestActivity, gameId)
+            }
             rewardBox.background = AppTheme.shape(theme.bgBar, theme.border, 1.5f, 20f, d)
             xpText.setTextColor(theme.textPrimary); levelText.setTextColor(theme.textSecondary)
             barFill.background = AppTheme.shape(theme.ctaEnd, null, 0f, 7f, d)
@@ -362,6 +610,10 @@ class QuestActivity : AppCompatActivity() {
             redraw()
             likeBtn.setOnClickListener { react("like") { redraw(); Anim.pop(likeBtn, 0.7f, 300) } }
             saveBtn.setOnClickListener { react("save") { redraw(); Anim.pop(saveBtn, 0.7f, 300) } }
+            if (creator) {
+                likeBtn.text = "📤 В ленту"; likeBtn.setOnClickListener { publish() }
+                saveBtn.text = "⚙️ Править"; saveBtn.setOnClickListener { showMenu() }
+            }
             againBtn.setOnClickListener { resetPages() }
             closeBtn.setOnClickListener { finish() }
             bindRewards()

@@ -485,6 +485,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openGame(gameJson: String) {
-        startActivity(Intent(this, GameActivity::class.java).putExtra("game_json", gameJson))
+        startActivity(Intent(this, QuestActivity::class.java).putExtra("game_json", gameJson).putExtra("creator", true))
     }
 }

@@ -311,12 +311,43 @@ def coerce_level(l: dict, i: int = 0, title: str = "Моя игра", base: Opti
     }
 
 
+def coerce_forks(raw, n_levels: int) -> list:
+    """Развилки от модели: оставляем только правильные, эффекты только из списка. Лишнее отбрасываем."""
+    out = []
+    for f in (raw if isinstance(raw, list) else [])[:max(0, n_levels - 1)]:
+        if not isinstance(f, dict):
+            break
+        opts = []
+        for k in ("a", "b"):
+            o = f.get(k) if isinstance(f.get(k), dict) else {}
+            label = str(o.get("label") or "").strip()[:30]
+            if not label:
+                break
+            opts.append({
+                "emoji": first_emoji(o.get("emoji"), "🙂"), "label": label, "tone": str(o.get("tone") or "")[:90],
+                "effect": o.get("effect") if o.get("effect") in ("calm", "bold", "treasure", "shield", "risk") else "calm",
+                "fate": o.get("fate") if o.get("fate") in ("good", "neutral", "bad") else "neutral",
+            })
+        if len(opts) < 2:
+            break                          # развилки идут по порядку: обрываем на первой битой
+        out.append({"question": str(f.get("question") or "Что делаем?")[:60], "a": opts[0], "b": opts[1]})
+    return out
+
+
+def diversify(levels: list) -> None:
+    """Каждый раз другой набор и порядок мини-игр (собирашка, прыжки, уворот, полёт)."""
+    for lv, kind in zip(levels, random.sample(TEMPLATES, k=min(len(levels), len(TEMPLATES)))):
+        lv["template"] = kind
+
+
 def coerce_quest(raw: dict) -> dict:
     levels = raw.get("levels") if isinstance(raw.get("levels"), list) else []
     out = [coerce_level(l, i, str(raw.get("title") or "Моя игра")) for i, l in enumerate(levels[:4]) if isinstance(l, dict)]
+    diversify(out)
     return {"title": str(raw.get("title") or "Мой квест")[:40], "intro": str(raw.get("intro") or "")[:180],
             "teaser": str(raw.get("teaser") or "")[:100], "ending": str(raw.get("ending") or "")[:160],
-            "trophy": first_emoji(raw.get("trophy"), "🏆"), "levels": out}
+            "trophy": first_emoji(raw.get("trophy"), "🏆"), "bad_ending": str(raw.get("bad_ending") or "")[:160],
+            "forks": coerce_forks(raw.get("forks"), len(out)), "levels": out}
 
 
 def fill_quest_texts(q: Quest) -> Quest:
@@ -627,10 +658,10 @@ def _feed_item(r) -> dict:
 
 
 @app.get("/games")
-def list_games(limit: int = 30, offset: int = 0, scope: str = "all", user=Depends(current_user)):
+def list_games(limit: int = 30, offset: int = 0, scope: str = "all", seed: int = 0, user=Depends(current_user)):
     if scope not in ("all", "mine", "saved"):
         raise HTTPException(400, "Неизвестный раздел")
-    rows = db.feed(user["id"], scope, max(1, min(limit, 50)), max(0, offset))
+    rows = db.feed(user["id"], scope, max(1, min(limit, 50)), max(0, offset), seed)
     return {"games": [_feed_item(r) for r in rows]}
 
 

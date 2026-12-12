@@ -40,6 +40,7 @@ class FeedActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private var loading = false
     private var exhausted = false
+    private var seed = (1..999_999).random()          // новый порядок ленты при каждом обновлении
     private val holders = mutableListOf<FeedAdapter.VH>()
 
     /** Из квеста вернулись лайк/закладка: обновляем карточку. */
@@ -97,6 +98,7 @@ class FeedActivity : AppCompatActivity() {
 
     private fun reload() {
         exhausted = false
+        seed = (1..999_999).random()
         load(true)
     }
 
@@ -113,7 +115,7 @@ class FeedActivity : AppCompatActivity() {
             var message = ""
             var unauthorized = false
             try {
-                val r = Api.call(this, "GET", "/games?limit=20&offset=$offset", null, 15000)
+                val r = Api.call(this, "GET", "/games?limit=20&offset=$offset&seed=$seed", null, 15000)
                 if (r.ok) {
                     val arr = JSONObject(r.body).getJSONArray("games")
                     for (i in 0 until arr.length()) {

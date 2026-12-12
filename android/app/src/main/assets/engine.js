@@ -100,7 +100,10 @@
       g.shake = Math.max(g.shake, 0.6);
     }
     if (cfg.demo) return;
-    try { if (window.Android && window.Android.onEnd) window.Android.onEnd(!!won); } catch (e) {}
+    try {
+      if (window.Android && window.Android.onStats) window.Android.onStats(g.lives | 0, g.score | 0);   // сколько жизней осталось
+      if (window.Android && window.Android.onEnd) window.Android.onEnd(!!won);
+    } catch (e) {}
   }
 
   // ---------- Эффекты (частицы, надписи) ----------

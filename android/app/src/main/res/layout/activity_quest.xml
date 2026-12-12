@@ -38,9 +38,16 @@
             android:gravity="center"
             android:orientation="horizontal" />
 
-        <View
+        <!-- ⚙️ видна только автору только что сделанного квеста -->
+        <TextView
+            android:id="@+id/menuButton"
             android:layout_width="44dp"
-            android:layout_height="44dp" />
+            android:layout_height="44dp"
+            android:contentDescription="Править квест"
+            android:gravity="center"
+            android:text="⚙️"
+            android:textSize="20sp"
+            android:visibility="invisible" />
     </LinearLayout>
 
     <LinearLayout

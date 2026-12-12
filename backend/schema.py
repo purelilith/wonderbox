@@ -42,6 +42,22 @@ class GameSpec(BaseModel):
     story: str = Field("", max_length=140)   # сюжетная задача уровня, показывается перед стартом
 
 
+class ForkOption(BaseModel):
+    """Один из двух вариантов действия. effect из фиксированного списка: числа считает приложение, не модель."""
+    emoji: str = Field("🙂", max_length=8)
+    label: str = Field(..., max_length=30)
+    tone: str = Field("", max_length=90)            # фраза в начале следующей главы
+    effect: Literal["calm", "bold", "treasure", "shield", "risk"] = "calm"
+    fate: Literal["good", "neutral", "bad"] = "neutral"   # bad: путь к грустной (но доброй) концовке
+
+
+class Fork(BaseModel):
+    """Развилка перед главой: ребёнок выбирает одно из двух действий."""
+    question: str = Field("Что делаем?", max_length=60)
+    a: ForkOption
+    b: ForkOption
+
+
 class Quest(BaseModel):
     """Цепочка из 2-4 мини-игр: прошёл одну — открылась следующая."""
     title: str = Field("Мой квест", max_length=40)
@@ -49,4 +65,6 @@ class Quest(BaseModel):
     teaser: str = Field("", max_length=100)   # одна заманчивая фраза для ленты (без спойлеров)
     ending: str = Field("", max_length=160)   # итог квеста: ради чего всё было
     trophy: str = Field("🏆", max_length=8)   # эмодзи-награда на финальном экране
+    forks: list[Fork] = Field(default_factory=list, max_length=3)   # развилка i стоит перед уровнем i+1
+    bad_ending: str = Field("", max_length=160)                      # грустная концовка при неудачных выборах
     levels: list[GameSpec] = Field(min_length=1, max_length=4)
