@@ -5,7 +5,8 @@
     android:background="@drawable/bg_prompt_bar"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="12dp">
+    android:padding="12dp"
+    android:baselineAligned="false">
 
     <FrameLayout
         android:layout_width="64dp"

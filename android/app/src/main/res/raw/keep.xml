@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Картинки нижнего бара ищутся по имени: не даём сборке релиза их выбросить -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/tab_*" />

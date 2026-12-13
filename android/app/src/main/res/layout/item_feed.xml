@@ -78,7 +78,8 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="16dp"
-        android:paddingTop="10dp">
+        android:paddingTop="10dp"
+        android:baselineAligned="false">
 
         <TextView
             android:id="@+id/playsText"
@@ -121,7 +122,8 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="16dp"
-        android:paddingBottom="8dp">
+        android:paddingBottom="8dp"
+        android:baselineAligned="false">
 
         <TextView
             android:id="@+id/authorAvatar"

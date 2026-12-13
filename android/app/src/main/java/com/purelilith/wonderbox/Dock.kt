@@ -4,9 +4,11 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -19,13 +21,20 @@ object Dock {
 
     private val tabs = listOf("🛠" to "Мастерская", "🌍" to "Лента", "✏️" to "Студия", "👤" to "Профиль")
 
+    /**
+     * Свои картинки вместо смайликов: положи файлы с этими именами в res/drawable-nodpi/
+     * (tab_home.png, tab_feed.png, tab_studio.png, tab_profile.png).
+     * Если файла нет, остаётся смайлик.
+     */
+    private val images = listOf("tab_home", "tab_feed", "tab_studio", "tab_profile")
+
     fun attach(activity: Activity, host: FrameLayout, selected: Int) {
         val theme = AppTheme.current(activity)
         val d = activity.resources.displayMetrics.density
         host.removeAllViews()
 
         val bar = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false
             gravity = Gravity.CENTER
             background = AppTheme.shape(theme.bgBar, theme.border, 1.5f, 28f, d)
             setPadding((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
@@ -41,8 +50,20 @@ object Dock {
                 background = if (on) AppTheme.gradientCta(theme, d) else null
                 contentDescription = name
             }
-            val ic = TextView(activity).apply { text = icon; textSize = 22f; gravity = Gravity.CENTER }
-            item.addView(ic)
+            val res = activity.resources.getIdentifier(images[i], "drawable", activity.packageName)
+            val ic: View = if (res != 0) {
+                ImageView(activity).apply {
+                    setImageResource(res)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    alpha = if (on) 1f else 0.7f
+                }
+            } else {
+                TextView(activity).apply {
+                    text = icon; textSize = 22f; gravity = Gravity.CENTER; includeFontPadding = false
+                }
+            }
+            // у всех значков одна и та же высота, чтобы подписи стояли на одной линии
+            item.addView(ic, LinearLayout.LayoutParams((40 * d).toInt(), (30 * d).toInt()))
             item.addView(TextView(activity).apply {
                 text = name
                 textSize = 11f

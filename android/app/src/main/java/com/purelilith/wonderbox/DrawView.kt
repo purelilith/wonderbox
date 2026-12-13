@@ -32,6 +32,13 @@ class DrawView @JvmOverloads constructor(
     var thick = false                                                 // толстая кисть для фона
     private var paper: Int? = null                                    // цвет заливки листа (для фона)
 
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D9D3C0") }
+    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#A8A18C")
+        textAlign = Paint.Align.CENTER
+        textSize = 18f * resources.displayMetrics.scaledDensity
+    }
+
     var onChange: () -> Unit = {}                                     // сообщить экрану, что рисунок изменился
 
     val isEmpty: Boolean get() = strokes.isEmpty() && paper == null
@@ -54,7 +61,22 @@ class DrawView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         paper?.let { canvas.drawColor(it) }
+        if (paper == null) drawDots(canvas)               // точки только на экране, в рисунок не попадают
         for (s in strokes) canvas.drawPath(s.path, s.paint)
+        if (isEmpty) canvas.drawText("Рисуй пальцем здесь", width / 2f, height / 2f, hintPaint)
+    }
+
+    private fun drawDots(canvas: Canvas) {
+        val step = 24f * resources.displayMetrics.density
+        var y = step
+        while (y < height) {
+            var x = step
+            while (x < width) {
+                canvas.drawCircle(x, y, step / 16, dotPaint)
+                x += step
+            }
+            y += step
+        }
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {

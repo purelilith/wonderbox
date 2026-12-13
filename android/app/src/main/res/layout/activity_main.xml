@@ -28,7 +28,8 @@
             android:layout_margin="12dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:padding="8dp">
+            android:padding="8dp"
+            android:baselineAligned="false">
 
             <TextView
                 android:id="@+id/avatarText"
@@ -57,7 +58,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:orientation="horizontal" />
+                android:orientation="horizontal"
+                android:baselineAligned="false" />
 
         </LinearLayout>
 
@@ -88,7 +90,8 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:orientation="horizontal"
+                        android:baselineAligned="false">
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -150,7 +153,8 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
                         android:padding="6dp"
-                        android:visibility="gone">
+                        android:visibility="gone"
+                        android:baselineAligned="false">
 
                         <ImageView
                             android:id="@+id/heroPreview"
@@ -174,7 +178,8 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:orientation="horizontal">
+                        android:orientation="horizontal"
+                        android:baselineAligned="false">
 
                         <LinearLayout
                             android:id="@+id/micButton"
@@ -187,7 +192,8 @@
                             android:focusable="true"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:padding="17dp">
+                            android:padding="17dp"
+                            android:baselineAligned="false">
 
                             <TextView
                                 android:layout_width="0dp"
@@ -224,7 +230,8 @@
                             android:focusable="true"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:padding="17dp">
+                            android:padding="17dp"
+                            android:baselineAligned="false">
 
                             <TextView
                                 android:layout_width="0dp"
@@ -274,7 +281,8 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:orientation="horizontal"
+                        android:baselineAligned="false">
 
                         <ProgressBar
                             android:id="@+id/stepBar"
@@ -312,7 +320,8 @@
                     android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:padding="16dp">
+                    android:padding="16dp"
+                    android:baselineAligned="false">
 
                     <LinearLayout
                         android:layout_width="0dp"

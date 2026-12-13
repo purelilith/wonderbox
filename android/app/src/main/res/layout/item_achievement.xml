@@ -5,7 +5,8 @@
     android:layout_margin="6dp"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="14dp">
+    android:padding="14dp"
+    android:baselineAligned="false">
 
     <TextView
         android:id="@+id/achIcon"

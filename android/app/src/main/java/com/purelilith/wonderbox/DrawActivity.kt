@@ -61,23 +61,33 @@ class DrawActivity : AppCompatActivity() {
         val tabRow = findViewById<LinearLayout>(R.id.tabRow)
         parts.forEachIndexed { i, part ->
             val sheet = DrawView(this)
-            sheet.background = AppTheme.shape(Color.parseColor("#F7F4EA"), theme.lightFill, 5f, 28f, density)
+            sheet.background = AppTheme.shape(Color.parseColor("#FFFCF2"), null, 0f, 28f, density)
+            // рамка поверх рисунка, чтобы заливка фона её не закрашивала
+            sheet.foreground = AppTheme.shape(Color.TRANSPARENT, theme.ctaStart, 5f, 28f, density)
             Ui.roundCorners(sheet, 28f)
             holder.addView(sheet, FrameLayout.LayoutParams(-1, -1))
             sheet.onChange = { refreshTabs() }
             sheets.add(sheet)
             val tab = Button(this).apply {
-                textSize = 13f
+                textSize = 12f
                 isAllCaps = false
+                maxLines = 2
                 minWidth = 0; minimumWidth = 0
                 setPadding(0, 0, 0, 0)
                 stateListAnimator = null
                 setOnClickListener { select(i) }
             }
-            tabRow.addView(tab, LinearLayout.LayoutParams(0, Ui.dp(this, 48f), 1f))
+            tabRow.addView(tab, LinearLayout.LayoutParams(0, Ui.dp(this, 60f), 1f)
+                .apply { marginStart = Ui.dp(this@DrawActivity, 3f); marginEnd = Ui.dp(this@DrawActivity, 3f) })
             tabs.add(tab)
         }
         drawView = sheets[0]
+
+        // Подсказка в "облачке" цвета темы
+        findViewById<TextView>(R.id.drawHint).apply {
+            background = AppTheme.shape(theme.bgBar, theme.border, 1.5f, 16f, density)
+            setTextColor(theme.textPrimary)
+        }
 
         // Панель с цветами и кнопками
         AppTheme.styleCard(findViewById(R.id.paletteCard), theme, density)
@@ -85,29 +95,25 @@ class DrawActivity : AppCompatActivity() {
         val undoBtn = findViewById<Button>(R.id.undoButton)
         val clearBtn = findViewById<Button>(R.id.clearButton)
         val doneBtn = findViewById<Button>(R.id.doneButton)
+        val fillBtn = findViewById<Button>(R.id.fillButton)
+        val brushBtn = findViewById<Button>(R.id.brushButton)
 
-        for (b in listOf(undoBtn, clearBtn)) {
+        for (b in listOf(brushBtn, fillBtn, undoBtn, clearBtn)) {
             b.background = AppTheme.shape(theme.lightFill, theme.lightStroke, 2f, 18f, density)
-            b.setTextColor(Color.parseColor("#23332E"))
             b.backgroundTintList = null
             b.stateListAnimator = null
+            b.setTextColor(Color.parseColor("#23332E"))
+            Motion.press(b)
         }
         AppTheme.styleCtaButton(doneBtn, theme, density)
         doneBtn.stateListAnimator = null
 
         buildPalette(findViewById(R.id.paletteRow))
 
-        val fillBtn = findViewById<Button>(R.id.fillButton)
-        val brushBtn = findViewById<Button>(R.id.brushButton)
-        for (b in listOf(fillBtn, brushBtn)) {
-            b.background = AppTheme.shape(theme.lightFill, theme.lightStroke, 2f, 18f, density)
-            b.backgroundTintList = null
-            b.setTextColor(Color.parseColor("#23332E"))
-        }
         fillBtn.setOnClickListener { drawView.fill() }
         brushBtn.setOnClickListener {
             drawView.thick = !drawView.thick
-            brushBtn.text = if (drawView.thick) "🖌 Толстая кисть" else "✏️ Тонкая кисть"
+            brushBtn.text = brushLabel()
         }
         select(0)
 
@@ -124,18 +130,24 @@ class DrawActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.drawTitle).text = parts[i].title
         findViewById<TextView>(R.id.drawHint).text = parts[i].hint
         findViewById<View>(R.id.fillButton).visibility = if (parts[i].key == "background") View.VISIBLE else View.GONE
-        findViewById<Button>(R.id.brushButton).text = if (drawView.thick) "🖌 Толстая кисть" else "✏️ Тонкая кисть"
+        findViewById<Button>(R.id.brushButton).text = brushLabel()
         refreshTabs()
     }
 
-    /** Выбранная вкладка жёлтая, нарисованные отмечены галочкой. */
+    private fun brushLabel() = if (drawView.thick) "🖌\nТолстая" else "✏️\nТонкая"
+
+    /** Выбранная вкладка цвета темы, нарисованные отмечены галочкой. */
     private fun refreshTabs() {
         val density = resources.displayMetrics.density
         tabs.forEachIndexed { i, tab ->
-            tab.text = if (sheets[i].isEmpty) parts[i].tab else "${parts[i].tab} ✓"
-            tab.background = AppTheme.shape(Color.parseColor(if (i == current) "#FFD54F" else "#E8F0ED"), null, 0f, 14f, density)
+            val theme = AppTheme.current(this)
+            val on = i == current
+            val label = parts[i].tab.replaceFirst(" ", "\n")   // смайлик сверху, слово снизу
+            tab.text = if (sheets[i].isEmpty) label else "$label ✓"
+            tab.background = if (on) AppTheme.gradientCta(theme, density)
+                else AppTheme.shape(theme.bgBar, theme.border, 1.5f, 18f, density)
             tab.backgroundTintList = null
-            tab.setTextColor(Color.parseColor("#23332E"))
+            tab.setTextColor(if (on) theme.onCta else theme.textPrimary)
         }
     }
 

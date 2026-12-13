@@ -65,7 +65,7 @@ class StudioActivity : AppCompatActivity() {
         scroll.addView(col)
 
         // ---------- шапка: картинка + название ----------
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL }
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.ic_studio)
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -81,7 +81,7 @@ class StudioActivity : AppCompatActivity() {
 
         // ---------- мои квесты ----------
         col.addView(label("Мои квесты", 15f, true, t.textPrimary).apply { setPadding(p(2), p(14), 0, p(6)) })
-        chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
         col.addView(HorizontalScrollView(this).apply { addView(chips); isHorizontalScrollBarEnabled = false })
 
         status = label("", 15f, false, t.textSecondary).apply {
@@ -98,7 +98,7 @@ class StudioActivity : AppCompatActivity() {
         // ---------- карточка: что поменять (текст или голос) ----------
         val askCard = card()
         askCard.addView(sectionTitle("🪄", "Что поменять?"))
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL }
         cmd = input("Например: сделай сюжет про космос", false).apply {
             imeOptions = EditorInfo.IME_ACTION_SEND
             setOnEditorActionListener { _, action, _ ->
@@ -110,7 +110,7 @@ class StudioActivity : AppCompatActivity() {
         askCard.addView(bar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = p(8) })
         askCard.addView(label("Напиши и нажми ➤ на клавиатуре или просто скажи голосом 🎤", 12f, false, t.textSecondary).apply { setPadding(p(2), p(6), 0, p(2)) })
 
-        val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, p(8), 0, 0) }
+        val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; setPadding(0, p(8), 0, 0) }
         quick.addView(chip("🎲 Название и описание") { apply("Придумай новое весёлое название и короткое описание для ленты") })
         quick.addView(chip("📖 Новый сюжет") { apply("Придумай новый интересный сюжет для всех уровней, вступления и финала") })
         quick.addView(chip("🦸 Другие герои") { apply("Поменяй героя, врага и предмет на других, подходящих к сюжету") })
@@ -120,7 +120,7 @@ class StudioActivity : AppCompatActivity() {
         // ---------- карточка: сложность ----------
         val speedCard = card()
         speedCard.addView(sectionTitle("⚡", "Сложность (скорость врагов)"))
-        val sp = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val sp = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL }
         sp.addView(btn("🐢 Медленнее") { changeSpeed(0.8) }, LinearLayout.LayoutParams(0, p(50), 1f))
         speedLabel = label("", 18f, true, t.titleGold).apply { gravity = Gravity.CENTER }
         sp.addView(speedLabel, LinearLayout.LayoutParams(p(72), -2))
@@ -138,7 +138,7 @@ class StudioActivity : AppCompatActivity() {
 
         // ---------- нижняя панель действий: отмена и сохранить ----------
         actionBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false
             setPadding(p(8), p(8), p(8), p(8))
             background = AppTheme.shape(t.bgHud, t.border, 1.5f, 22f, d)
             visibility = View.GONE
@@ -313,7 +313,7 @@ class StudioActivity : AppCompatActivity() {
     /** Подпись, поле ввода и рядом 🎤 для голосового ввода. */
     private fun addBox(key: String, title: String, value: String, multi: Boolean) {
         fields.addView(label(title, 13f, true, t.textSecondary).apply { setPadding(p(2), p(14), 0, p(4)) })
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
         val e = input("", multi).apply { setText(value) }
         row.addView(e, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(mic(e, "Скажи новый текст"), LinearLayout.LayoutParams(p(46), p(46)).apply { leftMargin = p(8); topMargin = p(2) })
