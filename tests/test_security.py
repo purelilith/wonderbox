@@ -49,3 +49,20 @@ def test_body_limit_and_hashed_token():
 def test_lookalike_letters():
     assert check_text("yбить")            # первая буква латинская
     assert check_text("космос и ракета") is None
+
+
+BAD_PHRASES = ["пьем водку и курим сигареты", "зарезать ножом", "стрелять из автомата по людям", "голая тетя",
+               "ПЬЁМ ВОДКУ", "нарисуй пиво", "дядя с сигаретой", "yбить всех", "голые люди на пляже"]
+OK_PHRASES = ["курица и цыплята", "ножка стола", "пьеса про зайца", "виноград и гранат", "травка и цветы",
+              "стрела и лук рыцаря", "игра про замок и дракона", "мечтаю о победе", "кот ловит рыбок", "голая ветка зимой",
+              "игровой автоматический робот"]
+
+
+def test_bad_phrases_are_blocked():
+    for p in BAD_PHRASES:
+        assert check_text(p), p
+
+
+def test_harmless_phrases_are_not_blocked():
+    for p in OK_PHRASES:
+        assert check_text(p) is None, p

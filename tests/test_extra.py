@@ -147,3 +147,44 @@ def test_rate_limit_stops_spam(monkeypatch):
 
 def test_game_is_not_available_without_login():
     assert c.get("/games/1").status_code == 401 and c.post("/quest", json={"prompt": "кот"}).status_code == 401
+
+
+def _good_quest():
+    lv = lambda i: {"template": "collector", "title": "Т", "story": f"Глава {i}", "goal": 6, "lives": 3,
+                    "hero": {"emoji": "🐱"}, "collectible": {"emoji": "⭐"}, "enemy": {"emoji": "👾", "count": 2}}
+    return {"title": "Тест", "intro": "Начало", "levels": [lv(i) for i in range(3)]}
+
+
+def test_quest_retries_after_network_failure(monkeypatch):
+    """Сбой сети или таймаут при первой попытке: сервер повторяет запрос, а не отдаёт запасной квест сразу."""
+    calls = []
+
+    class Flaky:
+        def __init__(self, **kw): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def chat(self, chat):
+            calls.append(1)
+            if len(calls) == 1:
+                raise TimeoutError("timeout")
+            return _Reply(json.dumps(_good_quest(), ensure_ascii=False))
+    monkeypatch.setattr(main, "GigaChat", Flaky)
+    monkeypatch.setattr(main, "CREDENTIALS", "fake")
+    r = c.post("/quest", json={"prompt": "кот"}, headers=user()).json()
+    assert len(calls) == 2 and r["fallback"] is False and len(r["game"]["levels"]) == 3
+
+
+def test_quest_gives_fallback_when_network_is_down_twice(monkeypatch):
+    calls = []
+
+    class Down:
+        def __init__(self, **kw): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def chat(self, chat):
+            calls.append(1)
+            raise TimeoutError("timeout")
+    monkeypatch.setattr(main, "GigaChat", Down)
+    monkeypatch.setattr(main, "CREDENTIALS", "fake")
+    r = c.post("/quest", json={"prompt": "кот"}, headers=user()).json()
+    assert len(calls) == 2 and r["fallback"] is True and len(r["game"]["levels"]) == 3

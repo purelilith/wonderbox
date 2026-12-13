@@ -422,16 +422,16 @@ def fill_quest_texts(q: Quest) -> Quest:
 def ask_quest(prompt: str, difficulty: str) -> Quest:
     last: Optional[Exception] = None
     for attempt in range(2):
-        with _client(MODEL, 30.0) as giga:
-            reply = giga.chat(Chat(
-                messages=[
-                    Messages(role=MessagesRole.SYSTEM, content=SYSTEM_QUEST_PROMPT),
-                    Messages(role=MessagesRole.USER, content=f"{DIFFICULTY_HINT.get(difficulty, '')}\nИдея ребёнка: {prompt}"),
-                ],
-                temperature=0.5 if attempt == 0 else 0.2,   # высокая температура = каждый раз новый сюжет
-                max_tokens=2500,
-            ))
         try:
+            with _client(MODEL, 30.0) as giga:   # сбой сети или таймаут тоже даёт повтор, а не сразу запасной квест
+                reply = giga.chat(Chat(
+                    messages=[
+                        Messages(role=MessagesRole.SYSTEM, content=SYSTEM_QUEST_PROMPT),
+                        Messages(role=MessagesRole.USER, content=f"{DIFFICULTY_HINT.get(difficulty, '')}\nИдея ребёнка: {prompt}"),
+                    ],
+                    temperature=0.5 if attempt == 0 else 0.2,   # высокая температура = каждый раз новый сюжет
+                    max_tokens=2500,
+                ))
             q = Quest.model_validate(coerce_quest(extract_json(reply.choices[0].message.content)))
             if len(q.levels) < 2:
                 raise ValueError("мало уровней")
