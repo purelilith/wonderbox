@@ -123,8 +123,8 @@
                             android:id="@+id/logo"
                             android:layout_width="96dp"
                             android:layout_height="96dp"
-                            android:scaleY="2"
-                            android:scaleX="2"
+                            android:scaleY="1.4"
+                            android:scaleX="1.4"
                             android:contentDescription="Талисман"
                             android:scaleType="fitCenter"
                             android:src="@drawable/img_mascot" />
