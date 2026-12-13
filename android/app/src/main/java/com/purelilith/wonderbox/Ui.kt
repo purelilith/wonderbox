@@ -22,6 +22,7 @@ object Ui {
     /** WebView показывает только нашу игру из приложения: без файлов телефона, сети и чужих страниц. */
     fun lockDown(web: android.webkit.WebView) {
         web.settings.allowFileAccess = false
+        web.settings.mediaPlaybackRequiresUserGesture = false   // звуки игры с самого начала
         web.settings.allowContentAccess = false
         web.settings.blockNetworkLoads = true
     }

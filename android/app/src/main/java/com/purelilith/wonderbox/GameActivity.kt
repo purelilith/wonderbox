@@ -123,7 +123,7 @@ class GameActivity : AppCompatActivity() {
     private fun toast(s: String) = Popup.toast(this, s)
 
     private fun play() {
-        webView.evaluateJavascript("startGame(JSON.parse(${JSONObject.quote(JSONObject(level().toString()).apply { quest.optJSONObject("art")?.let { put("art", it) } }.toString())}))", null)
+        webView.evaluateJavascript("startGame(JSON.parse(${JSONObject.quote(JSONObject(level().toString()).apply { put("caption", idx == 0); quest.optJSONObject("art")?.let { put("art", it) } }.toString())}))", null)
     }
 
     /** Заставка перед уровнем: ребёнок читает сюжет и нажимает «Поехали». */

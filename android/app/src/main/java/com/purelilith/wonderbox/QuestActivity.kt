@@ -568,7 +568,7 @@ class QuestActivity : AppCompatActivity() {
             curStartLives = lv.optInt("lives", 3)
             statLives = -1
             // рисунки лежат один раз на весь квест: подкладываем их в уровень перед запуском
-            val spec = JSONObject(lv.toString()).apply { quest.optJSONObject("art")?.let { put("art", it) } }.toString()
+            val spec = JSONObject(lv.toString()).apply { put("caption", level == 0); quest.optJSONObject("art")?.let { put("art", it) } }.toString()
             web.evaluateJavascript("startGame(JSON.parse(${JSONObject.quote(spec)}))", null)
         }
 

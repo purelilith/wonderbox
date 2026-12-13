@@ -77,6 +77,7 @@
     return {
       template: TEMPLATES.indexOf(raw.template) >= 0 ? raw.template : 'collector',
       title: str(raw.title, 'Моя игра'),
+      caption: raw.caption !== false,   // приложение выключает подпись на 2-м и 3-м уровнях
       background: /^#[0-9a-fA-F]{6}$/.test(raw.background) ? raw.background : '#87CEEB',
       goal: Math.round(num(raw.goal, 10, 3, 50)),
       lives: Math.round(num(raw.lives, 3, 1, 9)),
@@ -153,10 +154,47 @@
       g.shake = Math.max(g.shake, 0.6);
     }
     if (cfg.demo) return;
+    sfx(won ? 'win' : 'lose');
     try {
       if (window.Android && window.Android.onStats) window.Android.onStats(g.lives | 0, g.score | 0);   // сколько жизней осталось
       if (window.Android && window.Android.onEnd) window.Android.onEnd(!!won);
     } catch (e) {}
+  }
+
+  // ---------- Звуки (рисуются прямо кодом, файлы не нужны) ----------
+  const VOLUME = 0.18;   // общая громкость: 0 выключит звук
+  // каждая нота: [частота в начале, частота в конце, задержка, длительность, форма волны]
+  const SOUNDS = {
+    item: [[880, 880, 0, 0.08, 'sine'], [1320, 1320, 0.07, 0.12, 'sine']],
+    hurt: [[260, 90, 0, 0.25, 'sawtooth']],
+    jump: [[300, 620, 0, 0.14, 'square']],
+    flap: [[420, 560, 0, 0.08, 'triangle']],
+    win:  [[523, 523, 0, 0.14, 'triangle'], [659, 659, 0.13, 0.14, 'triangle'],
+           [784, 784, 0.26, 0.14, 'triangle'], [1047, 1047, 0.39, 0.4, 'triangle']],
+    lose: [[392, 392, 0, 0.2, 'triangle'], [330, 330, 0.2, 0.2, 'triangle'], [262, 196, 0.4, 0.45, 'triangle']]
+  };
+  let audio = null;
+
+  function sfx(name) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx || cfg.demo || paused) return;   // превью в ленте молчит
+    try {
+      if (!audio) audio = new Ctx();
+      if (audio.state === 'suspended') audio.resume();
+      for (const [from, to, delay, length, type] of SOUNDS[name]) {
+        const t = audio.currentTime + delay;
+        const osc = audio.createOscillator(), gain = audio.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(from, t);
+        osc.frequency.exponentialRampToValueAtTime(to, t + length);
+        gain.gain.setValueAtTime(VOLUME, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + length);
+        osc.connect(gain);
+        gain.connect(audio.destination);
+        osc.start(t);
+        osc.stop(t + length);
+      }
+    } catch (e) {}   // без звука игра всё равно должна работать
   }
 
   // ---------- Эффекты (частицы, надписи) ----------
@@ -313,6 +351,7 @@
       if (!hit) return true;
       if (o.kind === 'item') {
         g.score++;
+        sfx('item');
         g.pulse = 1;
         burst(o.x, o.y, 10, ['#FFD54F', '#FFF59D', '#FFFFFF'], unit * 5, 0.6);
         pop('+1', o.x, o.y - o.r, '#FFFFFF');
@@ -321,6 +360,7 @@
       }
       if (g.hurt <= 0) {
         g.lives--; g.hurt = 1;
+        sfx('hurt');
         g.shake = 1; g.flash = 1;
         burst(hx, hy, 14, ['#FF5252', '#FF8A80', '#FFFFFF'], unit * 6, 0.5);
         pop('-1', hx, hy - hr, '#FF8A80');
@@ -585,7 +625,7 @@
     ctx.textAlign = 'right';
     ctx.fillText('❤️'.repeat(Math.max(0, g.lives)), W - unit * 0.4, unit * 0.7);
 
-    if (g.t < CAPTION_SECONDS && !g.over) drawCaption();
+    if (cfg.caption && g.t < CAPTION_SECONDS && !g.over) drawCaption();
 
     if (g.over && !cfg.demo) {
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
@@ -628,8 +668,8 @@
       return;
     }
     targetX = e.clientX;
-    if (cfg.template === 'jumper' && g.hero.h === 0) g.hero.vy = unit * 17;
-    if (cfg.template === 'flyer') g.hero.vy = -unit * 10;
+    if (cfg.template === 'jumper' && g.hero.h === 0) { g.hero.vy = unit * 17; sfx('jump'); }
+    if (cfg.template === 'flyer') { g.hero.vy = -unit * 10; sfx('flap'); }
   });
   canvas.addEventListener('pointermove', function (e) { if (!paused) targetX = e.clientX; });
   window.addEventListener('resize', resize);
