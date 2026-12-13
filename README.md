@@ -2,6 +2,15 @@
 
 Ребёнок вводит (или диктует, или рисует героя, врага, предмет и фон) идею → ИИ сам придумывает квест из 3 связанных мини-игр (4 шаблона, неожиданный поворот) → играет, правит → публикует в общую ленту → другие играют.
 
+## Скриншоты
+<img width="150" height="300" alt="image" src="https://github.com/user-attachments/assets/b7c08605-f5b7-439e-92eb-30873ac4c7a7" />
+<img width="150" height="300" alt="image" src="https://github.com/user-attachments/assets/b56fe277-f8e8-4c88-891e-3edfdaed4e75" />
+<img width="150" height="300" alt="image" src="https://github.com/user-attachments/assets/c221a376-871c-4a1e-8ea8-feb538a86315" />
+<img width="150" height="300" alt="image" src="https://github.com/user-attachments/assets/cb2d80ae-67b7-4c56-b2d1-7705b2b82cfe" />
+<img width="150" height="300" alt="image" src="https://github.com/user-attachments/assets/e6c3f1ff-4119-4a30-9312-1d044453909c" />
+<img width="150" height="300" alt="image" src="https://github.com/user-attachments/assets/6f7a1963-4125-4ad6-b5fa-b24938752c37" />
+
+
 ## Стек
 Android (Kotlin + WebView с canvas-движком `engine/`) · Backend: Python, FastAPI, SQLite · Генерация: GigaChat API · Голос: системный `RecognizerIntent` (ru-RU).
 
