@@ -75,7 +75,11 @@ class ProfileActivity : AppCompatActivity() {
         tabs.forEachIndexed { i, label ->
             val on = i == tab
             box.addView(TextView(this).apply {
-                text = if (i == 1) Icons.label(context, Icons.SAVE_ON, "Избранное", 20f) else label; textSize = 15f; typeface = Fonts.semibold(context); gravity = android.view.Gravity.CENTER
+                text = when (i) {
+                    0 -> android.text.SpannableStringBuilder(Icons.joystick(context, 20f)).append(" Мои")
+                    1 -> Icons.label(context, Icons.SAVE_ON, "Избранное", 20f)
+                    else -> label
+                }; textSize = 15f; typeface = Fonts.semibold(context); gravity = android.view.Gravity.CENTER
                 setTextColor(if (on) t.onCta else t.textSecondary)
                 background = if (on) AppTheme.gradientCta(t, d) else AppTheme.shape(t.bgBar, t.border, 1.5f, 18f, d)
                 layoutParams = LinearLayout.LayoutParams(0, (44 * d).toInt(), 1f).apply { setMargins((3 * d).toInt(), 0, (3 * d).toInt(), 0) }
@@ -105,8 +109,8 @@ class ProfileActivity : AppCompatActivity() {
                     (findViewById<View>(R.id.xpFill).layoutParams as LinearLayout.LayoutParams).weight = xp.toFloat().coerceAtLeast(0.01f)
                     (findViewById<View>(R.id.xpRest).layoutParams as LinearLayout.LayoutParams).weight = (step - xp).toFloat().coerceAtLeast(0.01f)
                     findViewById<View>(R.id.xpFill).requestLayout()
-                    findViewById<TextView>(R.id.statPublished).text = "🎮 ${c.getInt("published")}\nсоздано"
-                    findViewById<TextView>(R.id.statCompleted).text = "🏆 ${c.getInt("completed")}\nпройдено"
+                    findViewById<TextView>(R.id.statPublished).text = android.text.SpannableStringBuilder(Icons.joystick(this)).append(" ${c.getInt("published")}\nсоздано")
+                    findViewById<TextView>(R.id.statCompleted).text = android.text.SpannableStringBuilder(Icons.trophy(this)).append(" ${c.getInt("completed")}\nпройдено")
                     findViewById<TextView>(R.id.statLikes).text = Icons.label(this, Icons.LIKE_ON, "${c.getInt("likes_received")}\nлайков", 22f)
                     if (tab == 2) showRows(achievements)
                 }
@@ -153,8 +157,7 @@ class ProfileActivity : AppCompatActivity() {
                     v.findViewById<TextView>(R.id.cellHero).text = r.hero
                     v.findViewById<TextView>(R.id.cellTitle).apply { text = r.title; setTextColor(t.textPrimary) }
                     v.findViewById<TextView>(R.id.cellMeta).apply {
-                        text = android.text.SpannableStringBuilder("🧩 ${r.levels}\n").append(
-                            Icons.row(this@ProfileActivity, 16f, Icons.LIKE_ON to Ui.count(r.likes), Icons.SAVE_ON to Ui.count(r.saves), Icons.VIEWS to Ui.count(r.plays)))
+                        text = Icons.row(this@ProfileActivity, 16f, Icons.LIKE_ON to Ui.count(r.likes), Icons.SAVE_ON to Ui.count(r.saves), Icons.VIEWS to Ui.count(r.plays))
                         gravity = android.view.Gravity.CENTER
                         setTextColor(t.textSecondary)
                     }
@@ -163,7 +166,12 @@ class ProfileActivity : AppCompatActivity() {
                 is Row.Ach -> {
                     v.background = AppTheme.shape(if (r.done) t.bgHud else t.bgBar, if (r.done) t.ctaEnd else t.border, 1.5f, 18f, d)
                     v.alpha = if (r.done) 1f else 0.6f
-                    v.findViewById<TextView>(R.id.achIcon).text = if (r.done) r.icon else "🔒"
+                    v.findViewById<TextView>(R.id.achIcon).text = when {
+                        !r.done -> "🔒"
+                        r.icon == "🏆" -> Icons.trophy(this@ProfileActivity, 40f)
+                        r.icon == "🎮" -> Icons.joystick(this@ProfileActivity, 40f)
+                        else -> r.icon
+                    }
                     v.findViewById<TextView>(R.id.achTitle).apply { text = r.title; setTextColor(t.textPrimary) }
                     v.findViewById<TextView>(R.id.achDesc).apply { text = if (r.done) r.desc else "${r.desc}  (${r.progress}/${r.goal})"; setTextColor(t.textSecondary) }
                 }

@@ -48,7 +48,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var themeRow: LinearLayout
     private lateinit var logo: ImageView
 
-    private var mascotCustom = false                        // есть ли твоя картинка img_mascot
     private var art = JSONObject()                          // рисунки ребёнка: hero, enemy, item, background
     private var lastMessage: String? = null
     private var lastBlocked = false
@@ -150,7 +149,6 @@ class MainActivity : AppCompatActivity() {
 
         // Твои картинки (необязательно): если файла нет, всё работает на смайликах
         art("bg_wallpaper", findViewById(R.id.wallpaper))
-        mascotCustom = art("img_mascot", logo)
         art("img_voice", findViewById(R.id.micImg), findViewById(R.id.micIcon))
         art("img_draw", findViewById(R.id.drawImg), findViewById(R.id.drawIcon))
         art("img_surprise", findViewById(R.id.surpriseImg), findViewById(R.id.surpriseIcon))
@@ -207,7 +205,6 @@ class MainActivity : AppCompatActivity() {
 
         rootLayout.setBackgroundColor(theme.bgScreen)
         AppTheme.applySystemBars(this)
-        if (!mascotCustom) logo.setImageResource(theme.islandRes)
         avatarText.background = AppTheme.shape(theme.lightFill, theme.lightStroke, 2f, 14f, density)
         AppTheme.tintLight(rootLayout, theme, density)
         topHudBar.background = AppTheme.shape(theme.bgHud, theme.border, 1.5f, 22f, density)

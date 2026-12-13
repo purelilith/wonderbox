@@ -305,7 +305,7 @@ class StudioActivity : AppCompatActivity() {
         for (i in 0 until lv.length()) {
             val l = lv.getJSONObject(i)
             val hero = l.optJSONObject("hero")?.optString("emoji") ?: ""
-            addBox("levels.$i", "🧩 Уровень ${i + 1} $hero — сюжет", l.optString("story"), true)
+            addBox("levels.$i", "Уровень ${i + 1} $hero — сюжет", l.optString("story"), true)
         }
         addBox("ending", "🏁 Финал", quest.optString("ending"), true)
     }

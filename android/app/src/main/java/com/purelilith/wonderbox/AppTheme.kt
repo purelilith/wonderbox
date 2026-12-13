@@ -25,7 +25,6 @@ enum class AccentTheme(
     val textPrimary: Int,
     val textSecondary: Int,
     val dotColor: Int,
-    val islandRes: Int,
     val lightFill: Int,
     val lightStroke: Int
 ) {
@@ -44,7 +43,6 @@ enum class AccentTheme(
         textPrimary = Color.parseColor("#F4FAF8"),
         textSecondary = Color.parseColor("#B6D4CE"),
         dotColor = Color.parseColor("#57C986"),
-        islandRes = R.drawable.island_green,
         lightFill = Color.parseColor("#E8F0DC"),
         lightStroke = Color.parseColor("#F5FAEE")
     ),
@@ -63,7 +61,6 @@ enum class AccentTheme(
         textPrimary = Color.parseColor("#F2F6FF"),
         textSecondary = Color.parseColor("#ADC0EB"),
         dotColor = Color.parseColor("#5B8CFF"),
-        islandRes = R.drawable.island_blue,
         lightFill = Color.parseColor("#DCEBFA"),
         lightStroke = Color.parseColor("#F2F8FF")
     ),
@@ -82,7 +79,6 @@ enum class AccentTheme(
         textPrimary = Color.parseColor("#FFF2F8"),
         textSecondary = Color.parseColor("#E3B1CA"),
         dotColor = Color.parseColor("#FF69B4"),
-        islandRes = R.drawable.island_pink,
         lightFill = Color.parseColor("#FADCE8"),
         lightStroke = Color.parseColor("#FFF2F8")
     );

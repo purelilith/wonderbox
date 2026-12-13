@@ -14,9 +14,9 @@
         android:layout_height="180dp"
         android:scaleX="1.8"
         android:scaleY="1.8"
-        android:contentDescription="Остров"
+        android:contentDescription="Талисман"
         android:scaleType="fitCenter"
-        android:src="@drawable/img_box" />
+        android:src="@drawable/img_mascot" />
 
     <LinearLayout
         android:id="@+id/themeRow"

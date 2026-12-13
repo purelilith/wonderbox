@@ -39,6 +39,15 @@ object Icons {
     fun label(ctx: Context, res: Int, text: CharSequence, sizeDp: Float = 20f): CharSequence =
         SpannableStringBuilder().append(icon(ctx, res, sizeDp)).append(" ").append(text)
 
+    /** Твоя картинка drawable-nodpi/[name].png, а пока файла нет, смайлик [emoji]. */
+    fun custom(ctx: Context, name: String, emoji: String, sizeDp: Float = 22f): CharSequence {
+        val res = ctx.resources.getIdentifier(name, "drawable", ctx.packageName)
+        return if (res != 0) icon(ctx, res, sizeDp) else emoji
+    }
+
+    fun joystick(ctx: Context, sizeDp: Float = 22f) = custom(ctx, "ic_joystick", "🎮", sizeDp)
+    fun trophy(ctx: Context, sizeDp: Float = 22f) = custom(ctx, "ic_trophy", "🏆", sizeDp)
+
     /** Картинка, текст, ещё картинка, текст... Например: icons(ctx, 18f, LIKE_ON to "3", VIEWS to "10"). */
     fun row(ctx: Context, sizeDp: Float, vararg parts: Pair<Int, String>): CharSequence {
         val b = SpannableStringBuilder()

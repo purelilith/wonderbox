@@ -109,7 +109,6 @@ class LoginActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         AppTheme.applyWallpaper(this)
         AppTheme.styleCard(card, theme, density)
-        findViewById<ImageView>(R.id.logo).setImageResource(theme.islandRes)
         AppTheme.buildThemeDots(findViewById(R.id.themeRow), this, 44) { applyTheme() }
         brandTitle.setTextColor(theme.titleGold)
         AppTheme.styleLabel(titleText, theme)

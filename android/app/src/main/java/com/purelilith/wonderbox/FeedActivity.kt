@@ -184,7 +184,6 @@ class FeedActivity : AppCompatActivity() {
             val card: FrameLayout = v.findViewById(R.id.cardFrame)
             val web: WebView = v.findViewById(R.id.previewWeb)
             val tap: View = v.findViewById(R.id.tapOverlay)
-            val badge: TextView = v.findViewById(R.id.levelsBadge)
             val caption: View = v.findViewById(R.id.captionBox)
             val teaser: TextView = v.findViewById(R.id.teaserText)
             val hint: TextView = v.findViewById(R.id.playHint)
@@ -245,8 +244,6 @@ class FeedActivity : AppCompatActivity() {
             val changed = h.item?.id != item.id
             h.item = item
 
-            h.badge.background = AppTheme.shape(Color.parseColor("#99000000"), null, 0f, 14f, d)
-            h.badge.text = if (item.levels > 1) "🧩 ${item.levels} уровня" else "🎮 1 игра"
             h.teaser.text = item.teaser.ifBlank { item.title }
             h.hint.text = "👆 Нажми, чтобы играть"
             h.title.text = item.title

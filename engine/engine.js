@@ -25,6 +25,44 @@
     bgGrad = null;
   }
   const radius = (size) => unit * 0.6 * size;
+
+  // ---------- подпись с заданием сверху ----------
+  const CAPTION_SECONDS = 5;   // сколько секунд она видна
+
+  // Переносит по словам, а слишком длинное слово режет, чтобы ничего не вылезло за экран
+  function wrapText(text, maxWidth) {
+    const lines = [];
+    let line = '';
+    for (const word of text.split(/\s+/).filter(Boolean)) {
+      const joined = line ? line + ' ' + word : word;
+      if (ctx.measureText(joined).width <= maxWidth) { line = joined; continue; }
+      if (line) lines.push(line);
+      line = '';
+      for (const ch of word) {
+        if (line && ctx.measureText(line + ch).width > maxWidth) { lines.push(line); line = ''; }
+        line += ch;
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  function drawCaption() {
+    const size = Math.round(unit * 0.7), lineH = size * 1.25, pad = unit * 0.35;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, CAPTION_SECONDS - g.t));   // в последнюю секунду тает
+    ctx.font = 'bold ' + size + 'px Hero, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const lines = wrapText(cfg.title, W - unit * 1.6);
+    const boxW = Math.max(...lines.map((l) => ctx.measureText(l).width)) + pad * 2;
+    const top = unit * 1.5;
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillRect((W - boxW) / 2, top, boxW, lines.length * lineH + pad * 2);
+    ctx.fillStyle = '#222';
+    lines.forEach((l, i) => ctx.fillText(l, W / 2, top + pad + lineH * (i + 0.5)));
+    ctx.restore();
+  }
   const groundY = () => H * 0.8;
 
   // ---------- 1. Проверка описания игры ----------
@@ -547,11 +585,7 @@
     ctx.textAlign = 'right';
     ctx.fillText('❤️'.repeat(Math.max(0, g.lives)), W - unit * 0.4, unit * 0.7);
 
-    if (g.t < 2 && !g.over) {
-      ctx.textAlign = 'center';
-      ctx.font = 'bold ' + Math.round(unit * 0.8) + 'px Hero, sans-serif';
-      ctx.fillText(cfg.title, W / 2, unit * 2);
-    }
+    if (g.t < CAPTION_SECONDS && !g.over) drawCaption();
 
     if (g.over && !cfg.demo) {
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
