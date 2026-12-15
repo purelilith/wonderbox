@@ -28,7 +28,7 @@ import kotlin.math.abs
  * Квест как лента: предыстория -> (свайп вверх) игра -> победа -> (свайп) предыстория -> игра ... -> итог.
  * Страницы открываются по мере прохождения, поэтому перескочить уровень нельзя.
  */
-class QuestActivity : BaseActivity() {
+class QuestActivity : AppCompatActivity() {
 
     private enum class T { STORY, GAME, ENDING }
     private class Page(val type: T, val level: Int)
@@ -41,6 +41,8 @@ class QuestActivity : BaseActivity() {
     private lateinit var dots: LinearLayout
     private lateinit var loadingBox: View
     private var quest = JSONObject()
+    /** Ключ для открытых концовок: у неопубликованного квеста gameId = -1, и концовки разных квестов не должны смешиваться. */
+    private val endId: Int get() = if (gameId >= 0) gameId else (quest.optString("title") + quest.optString("intro")).hashCode()
     private var gameId = -1
     private var liked = false
     private var saved = false
@@ -463,7 +465,7 @@ class QuestActivity : BaseActivity() {
             title.setTextColor(theme.titleGold)
             val story = str(lvl, "story")
             baseText = if (p.level == 0) listOf(str(quest, "intro"), story).filter { it.isNotBlank() }.joinToString("\n\n") else story.ifBlank { "Что же будет дальше?" }
-            full = chosen[p.level]?.let { withTone(it, baseText) } ?: baseText
+            full = chosen[p.level]?.let { it.tone + "\n\n" + baseText } ?: baseText
             showChoice(p.level)
             text.setTextColor(theme.textPrimary)
             text.background = AppTheme.shape(theme.bgBar, theme.border, 1.5f, 22f, d)
@@ -473,9 +475,6 @@ class QuestActivity : BaseActivity() {
             val tint = Ui.parseColor(lvl.optString("background"), theme.border)
             glow.background = AppTheme.circle((tint and 0x00FFFFFF) or 0x33000000, Color.TRANSPARENT, 0.1f, d)
         }
-
-        private fun withTone(c: Choice, base: String) =
-            if (c.tone.isBlank() || c.tone.equals("null", true)) base else c.tone + "\n\n" + base
 
         /** Перед главой (кроме первой) просим выбрать действие; после выбора показываем, что изменилось. */
         private fun showChoice(level: Int) {
@@ -509,7 +508,7 @@ class QuestActivity : BaseActivity() {
             chosen[level] = c
             if (c.bonus) bonusPicks++
             if (c.bad) badPicks++
-            full = withTone(c, baseText)
+            full = c.tone + "\n\n" + baseText
             typing?.cancel(); typed = true
             text.text = full
             showChoice(level)
@@ -612,7 +611,7 @@ class QuestActivity : BaseActivity() {
             played = false
             // Концовка зависит от того, как шёл квест
             val e = Endings.pick(fails, livesLost, closeCall, bonusPicks, badPicks)
-            Endings.unlock(this@QuestActivity, gameId, e.key)
+            Endings.unlock(this@QuestActivity, endId, e.key)
             trophy.text = e.emoji
             endTitle.text = e.title
             endTitle.setTextColor(theme.titleGold)
@@ -624,7 +623,7 @@ class QuestActivity : BaseActivity() {
             endText.text = e.line + "\n\n" + tail
             itemView.findViewById<TextView>(R.id.endingsRow).apply {
                 setTextColor(theme.textSecondary)
-                text = Endings.summary(this@QuestActivity, gameId)
+                text = Endings.summary(this@QuestActivity, endId)
             }
             rewardBox.background = AppTheme.shape(theme.bgBar, theme.border, 1.5f, 20f, d)
             xpText.setTextColor(theme.textPrimary); levelText.setTextColor(theme.textSecondary)

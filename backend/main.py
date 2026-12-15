@@ -1,4 +1,5 @@
 import base64
+import copy
 import hashlib
 import io
 import json
@@ -8,6 +9,7 @@ import re
 import threading
 import time
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
 from dotenv import load_dotenv
@@ -20,9 +22,10 @@ from pydantic import BaseModel, Field
 
 import db
 from moderation import check_emoji, check_nickname, check_text, sprite_thumb, validate_quest, validate_spec
-from prompts import DIFFICULTY_HINT, SYSTEM_EDIT_PROMPT, SYSTEM_PROMPT, SYSTEM_QUEST_PROMPT
+from prompts import (DIFFICULTY_HINT, FORK_PROMPT, SYSTEM_EDIT_PROMPT, SYSTEM_PROMPT, SYSTEM_QUEST_PROMPT,
+                     fork_request, quest_plan)
 from security import Guard
-from schema import Collectible, Enemy, GameSpec, Hero, Quest
+from schema import Collectible, Enemy, Fork, GameSpec, Hero, Quest
 import themes
 from themes import theme_for
 
@@ -288,18 +291,49 @@ def apply_difficulty(spec: GameSpec, level: str, index: int) -> GameSpec:
     return spec
 
 
+_KIND_WORDS = (   # по глаголу в тексте уровня понимаем, какая это мини-игра
+    ("flyer", r"облет|лети|летай|полет|парь"),
+    ("jumper", r"прыг|скач|перепрыг|проскач"),
+    ("dodger", r"уворач|продерж|не попад|не задев"),
+    ("collector", r"собер|лови|поймай|найди|принеси"),
+)
+BAD_ENDING_DEFAULT = "Не всё получилось, но друзья помогли дойти до конца. В следующий раз выйдет лучше!"
+FALLBACK_FORKS = [   # запасные развилки без нейросети: нейтральные по смыслу, один путь ведёт к грустной концовке
+    {"question": "Впереди трудный участок. Как пойдёшь?",
+     "a": {"emoji": "🤫", "label": "Идти осторожно", "tone": "Ты идёшь осторожно и не спешишь.", "effect": "calm", "fate": "good"},
+     "b": {"emoji": "🏃", "label": "Идти быстро", "tone": "Ты спешишь и немного отстаёшь от друзей.", "effect": "bold", "fate": "bad"}},
+    {"question": "Силы на исходе. Что выберешь?",
+     "a": {"emoji": "🛡️", "label": "Беречь силы", "tone": "Ты бережёшь силы и идёшь ровно.", "effect": "shield", "fate": "good"},
+     "b": {"emoji": "🎁", "label": "Искать сокровища", "tone": "Ты заглядываешь в каждый уголок.", "effect": "treasure", "fate": "neutral"}},
+]
+
+
+def kinds_for_stories(th: dict) -> list:
+    """Мини-игры для трёх уровней запасного квеста: из темы (kinds) или по глаголам в сюжете. Без случайной перетасовки."""
+    kinds = th.get("kinds")
+    if isinstance(kinds, list) and len(kinds) == 3 and all(k in TEMPLATES for k in kinds):
+        return list(kinds)
+    out = []
+    for text in th["stories"][:3]:
+        t = text.lower().replace("ё", "е")
+        k = next((k for k, rx in _KIND_WORDS if re.search(rx, t)), None)
+        out.append(k if k not in out else None)
+    free = [k for k in ("dodger", "flyer", "jumper", "collector") if k not in out]
+    return [k or free.pop(0) for k in out]
+
+
 def fallback_quest(prompt: str, level: str) -> Quest:
-    """Запасной квест без нейросети. Тема угадывается по словам, поэтому разные просьбы
-    дают разные сюжеты (а не только другой заголовок)."""
+    """Запасной квест без нейросети. Тема угадывается по словам, а мини-игра каждого уровня
+    подходит к его тексту («Перепрыгни грядки» всегда jumper)."""
     base = fallback_spec(prompt)
     th = theme_for(prompt)
-    kinds = ["collector", "jumper", "dodger", "flyer"]
-    random.shuffle(kinds)
+    kinds = kinds_for_stories(th)
     stories = th["stories"]
     levels = [apply_difficulty(base.model_copy(update={"template": kinds[i], "story": stories[i]}, deep=True), level, i)
               for i in range(3)]
     return Quest(title=base.title, intro=th["intro"], teaser=th.get("teaser", themes.DEFAULT["teaser"]),
-                 ending=th.get("ending", themes.DEFAULT["ending"]), trophy=th.get("trophy", "🏆"), levels=levels)
+                 ending=th.get("ending", themes.DEFAULT["ending"]), trophy=th.get("trophy", "🏆"),
+                 forks=[Fork.model_validate(f) for f in FALLBACK_FORKS], bad_ending=BAD_ENDING_DEFAULT, levels=levels)
 
 
 TEMPLATES = ("collector", "jumper", "dodger", "flyer")
@@ -371,19 +405,6 @@ def coerce_level(l: dict, i: int = 0, title: str = "Моя игра", base: Opti
     }
 
 
-_FORK_KEYWORDS = {"calm", "bold", "treasure", "shield", "risk", "good", "neutral", "bad", "null", "none"}
-_DEFAULT_TONE = {"calm": "Вы не торопитесь и смотрите по сторонам…", "bold": "Вперёд, смело!",
-                 "treasure": "Вы ищете сокровища…", "shield": "Вы идёте осторожно и бережёте силы.", "risk": "Была не была!"}
-
-
-def _fork_tone(tone, effect) -> str:
-    """Фраза начала главы. Модель иногда присылает вместо неё служебное слово (bold, calm) или null: подставляем нормальную."""
-    t = cut(tone, 90)
-    if not t or t.lower() in _FORK_KEYWORDS:
-        return _DEFAULT_TONE.get(effect, _DEFAULT_TONE["calm"])
-    return t
-
-
 def coerce_forks(raw, n_levels: int) -> list:
     """Развилки от модели: оставляем только правильные, эффекты только из списка. Лишнее отбрасываем."""
     out = []
@@ -394,10 +415,10 @@ def coerce_forks(raw, n_levels: int) -> list:
         for k in ("a", "b"):
             o = f.get(k) if isinstance(f.get(k), dict) else {}
             label = cut(o.get("label"), 40)
-            if not label or label.lower() in ("null", "none"):
+            if not label:
                 break
             opts.append({
-                "emoji": first_emoji(o.get("emoji"), "🙂"), "label": label, "tone": _fork_tone(o.get("tone"), o.get("effect")),
+                "emoji": first_emoji(o.get("emoji"), "🙂"), "label": label, "tone": cut(o.get("tone"), 90),
                 "effect": o.get("effect") if o.get("effect") in ("calm", "bold", "treasure", "shield", "risk") else "calm",
                 "fate": o.get("fate") if o.get("fate") in ("good", "neutral", "bad") else "neutral",
             })
@@ -407,20 +428,50 @@ def coerce_forks(raw, n_levels: int) -> list:
     return out
 
 
-def diversify(levels: list) -> None:
-    """Каждый раз другой набор и порядок мини-игр (собирашка, прыжки, уворот, полёт)."""
-    for lv, kind in zip(levels, random.sample(TEMPLATES, k=min(len(levels), len(TEMPLATES)))):
-        lv["template"] = kind
+def assign_templates(levels: list, kinds=None) -> None:
+    """Шаблоны выбрал сервер до генерации (kinds), и модель писала сюжет под них. Без kinds (старые квесты)
+    оставляем то, что есть, и только убираем повторы. Цель подгоняем под механику: dodger считает секунды."""
+    if kinds:
+        for lv, k in zip(levels, kinds):
+            lv["template"] = k
+    else:
+        used = set()
+        for lv in levels:
+            if lv["template"] in used:
+                free = [t for t in TEMPLATES if t not in used]
+                if free:
+                    lv["template"] = random.choice(free)
+            used.add(lv["template"])
+    for lv in levels:
+        lo, hi = (15, 30) if lv["template"] == "dodger" else (5, 15)
+        lv["goal"] = max(lo, min(hi, lv["goal"]))
 
 
-def coerce_quest(raw: dict) -> dict:
+def ensure_sad_path(forks: list) -> None:
+    """Грустную концовку нельзя увидеть, если ни один вариант не ведёт к ней: помечаем один сами."""
+    if not forks or any(o["fate"] == "bad" for f in forks for o in (f["a"], f["b"])):
+        return
+    for f in forks:
+        for k in ("a", "b"):
+            if f[k]["effect"] == "risk":
+                f[k]["fate"] = "bad"
+                return
+    forks[-1]["b"]["fate"] = "bad"
+
+
+def coerce_quest(raw: dict, kinds=None) -> dict:
     levels = raw.get("levels") if isinstance(raw.get("levels"), list) else []
-    out = [coerce_level(l, i, str(raw.get("title") or "Моя игра")) for i, l in enumerate(levels[:4]) if isinstance(l, dict)]
-    diversify(out)
+    cap = len(kinds) if kinds else 4
+    out = [coerce_level(l, i, str(raw.get("title") or "Моя игра")) for i, l in enumerate(levels[:cap]) if isinstance(l, dict)]
+    assign_templates(out, kinds)
+    forks = coerce_forks(raw.get("forks"), len(out))
+    ensure_sad_path(forks)
+    sad = any(o["fate"] == "bad" for f in forks for o in (f["a"], f["b"]))
     return {"title": cut(raw.get("title") or "Мой квест", 40), "intro": cut(raw.get("intro"), 180),
             "teaser": cut(raw.get("teaser"), 100), "ending": cut(raw.get("ending"), 160),
-            "trophy": first_emoji(raw.get("trophy"), "🏆"), "bad_ending": cut(raw.get("bad_ending"), 160),
-            "forks": coerce_forks(raw.get("forks"), len(out)), "levels": out}
+            "trophy": first_emoji(raw.get("trophy"), "🏆"),
+            "bad_ending": cut(raw.get("bad_ending"), 160) or (BAD_ENDING_DEFAULT if sad else ""),
+            "forks": forks, "levels": out}
 
 
 def fill_quest_texts(q: Quest) -> Quest:
@@ -432,20 +483,82 @@ def fill_quest_texts(q: Quest) -> Quest:
     return q
 
 
-def ask_quest(prompt: str, difficulty: str) -> Quest:
-    last: Optional[Exception] = None
+def _chat(system: str, user: str, temperature: float, max_tokens: int, timeout: float = 30.0) -> str:
+    """Один запрос к модели: системный промпт + сообщение, возвращает текст ответа."""
+    with _client(MODEL, timeout) as giga:   # сбой сети или таймаут тоже даёт повтор у вызывающего
+        reply = giga.chat(Chat(
+            messages=[Messages(role=MessagesRole.SYSTEM, content=system), Messages(role=MessagesRole.USER, content=user)],
+            temperature=temperature, max_tokens=max_tokens,
+        ))
+    return reply.choices[0].message.content
+
+
+# ---------- развилки: отдельный маленький запрос на каждую ----------
+FORK_PAIRS = [("calm", "bold"), ("shield", "treasure"), ("calm", "risk"), ("bold", "shield"), ("treasure", "calm"), ("risk", "shield")]
+_STOP = {"чтобы", "когда", "какой", "какая", "какие", "нужно", "можно", "через", "после", "перед", "между", "опять",
+         "снова", "очень", "герой", "героя", "дальше", "теперь", "сначала", "вместе", "сделать", "делать", "будем", "будет"}
+
+
+def _stems(text: str) -> set:
+    """Основы слов (первые 4 буквы): «ущелье» и «ущелья», «камни» и «камням» совпадают."""
+    words = re.findall(r"[а-яё]{5,}", str(text).lower().replace("ё", "е"))
+    return {w[:4] for w in words if w not in _STOP}
+
+
+def fork_matches_story(fork: dict, story: str) -> bool:
+    """Развилка стоит под текстом главы, поэтому вопрос обязан говорить об этой ситуации (хотя бы одно общее слово).
+    Если в ситуации нет слов длиннее 4 букв, проверять нечем и развилку пропускаем."""
+    s = _stems(story)
+    return not s or bool(_stems(fork["question"]) & s)
+
+
+def make_fork(index: int, title: str, hero: str, prev: str, lvl: dict, effects: tuple, bad_side: str) -> dict:
+    """Развилка перед уровнем index. Тип действий (effect) и «плохую» сторону назначает сервер, модель пишет слова.
+    Нет ответа или он не про эту главу: берём запасную развилку, квест не ломается."""
+    ea, eb = effects
     for attempt in range(2):
         try:
-            with _client(MODEL, 30.0) as giga:   # сбой сети или таймаут тоже даёт повтор, а не сразу запасной квест
-                reply = giga.chat(Chat(
-                    messages=[
-                        Messages(role=MessagesRole.SYSTEM, content=SYSTEM_QUEST_PROMPT),
-                        Messages(role=MessagesRole.USER, content=f"{DIFFICULTY_HINT.get(difficulty, '')}\nИдея ребёнка: {prompt}"),
-                    ],
-                    temperature=0.5 if attempt == 0 else 0.2,   # высокая температура = каждый раз новый сюжет
-                    max_tokens=2500,
-                ))
-            q = Quest.model_validate(coerce_quest(extract_json(reply.choices[0].message.content)))
+            text = _chat(FORK_PROMPT, fork_request(title, hero, prev, lvl["story"], lvl["item"], lvl["enemy"], ea, eb),
+                         0.6 if attempt == 0 else 0.3, 500, 20.0)
+            raw = extract_json(text)
+            side = lambda k, eff: {**(raw[k] if isinstance(raw.get(k), dict) else {}), "effect": eff,
+                                   "fate": "bad" if bad_side == k else "good"}
+            got = coerce_forks([{"question": raw.get("question"), "a": side("a", ea), "b": side("b", eb)}], 2)
+            if not got or not fork_matches_story(got[0], lvl["story"]):
+                raise ValueError("развилка не про эту главу")
+            f = got[0]
+            if any(check_text(t) for t in (f["question"], f["a"]["label"], f["a"]["tone"], f["b"]["label"], f["b"]["tone"])):
+                raise ValueError("неподходящий текст")
+            return f
+        except Exception as e:
+            print("bad fork answer", index, attempt + 1, type(e).__name__)
+    return copy.deepcopy(FALLBACK_FORKS[(index - 1) % len(FALLBACK_FORKS)])
+
+
+def build_forks(q: Quest) -> list:
+    """По развилке на каждый переход между уровнями. Запросы идут параллельно, друг от друга не зависят."""
+    n = len(q.levels) - 1
+    if n < 1:
+        return []
+    pairs = random.sample(FORK_PAIRS, min(n, len(FORK_PAIRS)))
+    jobs = []
+    for i in range(1, n + 1):
+        ea, eb = random.sample(pairs[(i - 1) % len(pairs)], 2)      # какой тип действий будет первым, тоже случайно
+        lv = q.levels[i]
+        jobs.append((i, q.title, lv.hero.emoji, q.levels[i - 1].story,
+                     {"story": lv.story, "item": lv.collectible.emoji, "enemy": lv.enemy.emoji}, (ea, eb), random.choice("ab")))
+    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        return list(pool.map(lambda j: make_fork(*j), jobs))
+
+
+def ask_quest(prompt: str, difficulty: str) -> Quest:
+    last: Optional[Exception] = None
+    kinds = random.sample(TEMPLATES, 3)   # мини-игры выбираем заранее и сообщаем модели: сюжет пишется под механику
+    for attempt in range(2):
+        try:
+            text = _chat(SYSTEM_QUEST_PROMPT, f"{DIFFICULTY_HINT.get(difficulty, '')}\nИдея ребёнка: {prompt}\n\n{quest_plan(kinds)}",
+                         0.5 if attempt == 0 else 0.2, 2500)   # высокая температура = каждый раз новый сюжет
+            q = Quest.model_validate(coerce_quest(extract_json(text), kinds))
             if len(q.levels) < 2:
                 raise ValueError("мало уровней")
             q.art = None   # рисунки модель выдумывать не должна
@@ -454,6 +567,9 @@ def ask_quest(prompt: str, difficulty: str) -> Quest:
                 apply_difficulty(lvl, difficulty, i)
             for lvl in q.levels[1:]:
                 lvl.hero.emoji = q.levels[0].hero.emoji     # герой один на весь квест
+            q.forks = [Fork.model_validate(f) for f in build_forks(q)]   # второй шаг: развилки по готовым главам
+            if not q.bad_ending:
+                q.bad_ending = BAD_ENDING_DEFAULT
             fill_quest_texts(q)
             if validate_quest(q):
                 raise ValueError("model produced bad content")
@@ -680,13 +796,20 @@ def publish(req: PublishRequest, user=Depends(current_user)):
 
 
 STUDIO_PROMPT = """Ты помогаешь ребёнку редактировать тексты его игрового квеста.
-Тебе дают JSON с текстами и просьбу. Верни ТОЛЬКО один JSON-объект без пояснений и markdown, в том же формате:
-{"title": "до 30 символов", "teaser": "до 90 символов, заманчиво, без спойлеров", "intro": "до 170 символов",
- "ending": "до 150 символов", "trophy": "один эмодзи",
- "levels": [{"story": "до 130 символов", "hero": "один эмодзи", "enemy": "один эмодзи", "item": "один эмодзи"}]}
-Правила: меняй только то, о чём попросили, остальное верни как есть. Число уровней не меняй.
-Сюжет связный, добрый, весёлый, по-русски. Никакого насилия, оружия, страшного и взрослого.
-hero одинаковый во всех уровнях."""
+Тебе дают JSON квеста и просьбу. Верни ТОЛЬКО один JSON-объект без пояснений и markdown, в том же формате:
+{"title": "до 30 символов", "teaser": "до 90 символов, заманчиво, без спойлеров", "intro": "до 150 символов",
+ "ending": "до 140 символов", "bad_ending": "грустная, но добрая концовка, до 140 символов", "trophy": "один эмодзи",
+ "levels": [{"title": "до 30 символов", "story": "ОДНО предложение до 90 символов", "hero": "один эмодзи", "enemy": "один эмодзи", "item": "один эмодзи"}],
+ "forks": [{"question": "до 50 символов", "a": {"emoji": "один эмодзи", "label": "до 25 символов", "tone": "до 70 символов"}, "b": {"emoji": "...", "label": "...", "tone": "..."}}]}
+
+Правила:
+- Меняй только то, о чём попросили, остальное верни как есть. Число уровней и развилок не меняй, варианты a и b не меняй местами.
+- Но если просьба меняет героя, место, предмет, врага или цель, перепиши ВСЁ, что с этим связано: названия глав, story, вопросы и реакции развилок, intro, ending, bad_ending. История должна остаться одной связной историей, без старых имён и предметов.
+- template, effect и goal только для справки, их не меняй. story пиши глаголами своей механики: collector — «лови», «собирай»; jumper — «перепрыгни», «беги»; dodger — «продержись», «уворачивайся»; flyer — «лети», «облетай». Не смешивай глаголы разных механик.
+- В story названо то, что игрок видит на экране: предмет (item) и/или враг (enemy), и это совпадает с их эмодзи.
+- Развилка показывается вместе с story следующего уровня: question про ЭТУ ситуацию. label подходит к effect: calm — осторожно, bold — смело и быстро, treasure — поискать ещё, shield — защититься, risk — рискнуть.
+- hero одинаковый во всех уровнях. Простые слова, как для ребёнка 7 лет. Добро и весело, по-русски. Никакого насилия, оружия, страшного и взрослого.
+"""
 
 
 class StudioEditRequest(BaseModel):
@@ -694,10 +817,51 @@ class StudioEditRequest(BaseModel):
     phrase: str = Field(..., max_length=300)
 
 
+def merge_studio_texts(d: dict, raw: dict) -> dict:
+    """Накладывает на квест d (словарь) тексты и эмодзи из ответа модели. Механику (шаблон, цель, жизни, effect, fate
+    и рисунки) не трогает: от модели берутся только слова, поэтому игру сломать нельзя."""
+    has_sad = any(o["fate"] == "bad" for f in d.get("forks", []) for o in (f["a"], f["b"]))
+    for k, n in (("title", 40), ("teaser", 100), ("intro", 180), ("ending", 160), ("bad_ending", 160)):
+        if isinstance(raw.get(k), str) and raw[k].strip() and (k != "bad_ending" or has_sad or d.get(k)):
+            d[k] = cut(raw[k], n)
+    d["trophy"] = first_emoji(raw.get("trophy"), d["trophy"])
+
+    new_lv = raw.get("levels") if isinstance(raw.get("levels"), list) else []
+    old_hero = d["levels"][0]["hero"]["emoji"]
+    hero = first_emoji(new_lv[0].get("hero"), old_hero) if new_lv and isinstance(new_lv[0], dict) else old_hero
+    for i, lvl in enumerate(d["levels"]):
+        lvl["hero"]["emoji"] = hero
+        if i < len(new_lv) and isinstance(new_lv[i], dict):
+            n = new_lv[i]
+            if isinstance(n.get("title"), str) and n["title"].strip():
+                lvl["title"] = cut(n["title"], 40)
+            if isinstance(n.get("story"), str) and n["story"].strip():
+                lvl["story"] = cut(n["story"], 140)
+            lvl["enemy"]["emoji"] = first_emoji(n.get("enemy"), lvl["enemy"]["emoji"])
+            lvl["collectible"]["emoji"] = first_emoji(n.get("item"), lvl["collectible"]["emoji"])
+
+    new_forks = raw.get("forks") if isinstance(raw.get("forks"), list) else []
+    for i, f in enumerate(d.get("forks", [])):
+        nf = new_forks[i] if i < len(new_forks) and isinstance(new_forks[i], dict) else {}
+        if isinstance(nf.get("question"), str) and nf["question"].strip():
+            f["question"] = cut(nf["question"], 60)
+        for side in ("a", "b"):
+            o, no = f[side], (nf.get(side) if isinstance(nf.get(side), dict) else {})
+            if label := cut(no.get("label"), 40):
+                o["label"] = label
+            if tone := cut(no.get("tone"), 90):
+                o["tone"] = tone
+            o["emoji"] = first_emoji(no.get("emoji"), o["emoji"])
+    return d
+
+
 def ask_studio(q: Quest, phrase: str) -> Quest:
-    brief = {"title": q.title, "teaser": q.teaser, "intro": q.intro, "ending": q.ending, "trophy": q.trophy,
-             "levels": [{"story": l.story, "hero": l.hero.emoji, "enemy": l.enemy.emoji, "item": l.collectible.emoji}
-                        for l in q.levels]}
+    opt = lambda o: {"emoji": o.emoji, "label": o.label, "tone": o.tone, "effect": o.effect}
+    brief = {"title": q.title, "teaser": q.teaser, "intro": q.intro, "ending": q.ending, "bad_ending": q.bad_ending,
+             "trophy": q.trophy,
+             "levels": [{"title": l.title, "template": l.template, "goal": l.goal, "story": l.story, "hero": l.hero.emoji,
+                         "enemy": l.enemy.emoji, "item": l.collectible.emoji} for l in q.levels],
+             "forks": [{"question": f.question, "a": opt(f.a), "b": opt(f.b)} for f in q.forks]}
     last: Optional[Exception] = None
     for attempt in range(2):
         try:
@@ -706,24 +870,9 @@ def ask_studio(q: Quest, phrase: str) -> Quest:
                     messages=[Messages(role=MessagesRole.SYSTEM, content=STUDIO_PROMPT),
                               Messages(role=MessagesRole.USER,
                                        content=f"Квест:\n{json.dumps(brief, ensure_ascii=False)}\n\nПросьба: {phrase}")],
-                    temperature=0.8 if attempt == 0 else 0.3, max_tokens=700))
+                    temperature=0.8 if attempt == 0 else 0.3, max_tokens=2000))   # с развилками и концовками ответ длиннее
             raw = extract_json(reply.choices[0].message.content)
-            d = q.model_dump()   # механику и рисунок героя берём из текущего квеста, от модели только тексты и эмодзи
-            for k, n in (("title", 40), ("teaser", 100), ("intro", 180), ("ending", 160)):
-                if isinstance(raw.get(k), str) and raw[k].strip():
-                    d[k] = raw[k].strip()[:n]
-            d["trophy"] = first_emoji(raw.get("trophy"), d["trophy"])
-            new_lv = raw.get("levels") if isinstance(raw.get("levels"), list) else []
-            hero = first_emoji(new_lv[0].get("hero"), d["levels"][0]["hero"]["emoji"]) if new_lv and isinstance(new_lv[0], dict) else d["levels"][0]["hero"]["emoji"]
-            for i, lvl in enumerate(d["levels"]):
-                lvl["hero"]["emoji"] = hero
-                if i < len(new_lv) and isinstance(new_lv[i], dict):
-                    n = new_lv[i]
-                    if isinstance(n.get("story"), str) and n["story"].strip():
-                        lvl["story"] = cut(n["story"], 140)
-                    lvl["enemy"]["emoji"] = first_emoji(n.get("enemy"), lvl["enemy"]["emoji"])
-                    lvl["collectible"]["emoji"] = first_emoji(n.get("item"), lvl["collectible"]["emoji"])
-            return Quest.model_validate(d)
+            return Quest.model_validate(merge_studio_texts(q.model_dump(), raw))
         except Exception as e:
             last = e
             print("studio bad answer, attempt", attempt + 1, type(e).__name__)

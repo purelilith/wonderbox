@@ -11,15 +11,15 @@ class Choice(
     val bonus: Boolean = false,           // «трофейный» выбор: считается для концовки «Сборщик трофеев»
     val bad: Boolean = false,             // путь к грустной концовке (так решила нейросеть)
 ) {
-    /** Возвращает копию уровня с изменёнными врагами, целью и жизнями (границы безопасные для движка). */
+    /** Возвращает копию уровня с изменёнными врагами, целью и жизнями. Границы те же, что в schema.py и engine.js, иначе выбор мог урезать уровень сложнее. */
     fun apply(level: JSONObject): JSONObject {
         val l = JSONObject(level.toString())
         l.optJSONObject("enemy")?.let {
-            it.put("count", (it.optInt("count", 3) + enemyCount).coerceIn(1, 6))
-            it.put("speed", (it.optDouble("speed", 1.0) * enemySpeed).coerceIn(0.5, 2.0))
+            it.put("count", (it.optInt("count", 3) + enemyCount).coerceIn(1, 8))
+            it.put("speed", (it.optDouble("speed", 1.0) * enemySpeed).coerceIn(0.3, 3.0))
         }
-        l.put("goal", (l.optInt("goal", 8) + goal).coerceIn(3, 20))
-        l.put("lives", (l.optInt("lives", 3) + lives).coerceIn(1, 5))
+        l.put("goal", (l.optInt("goal", 8) + goal).coerceIn(3, 50))
+        l.put("lives", (l.optInt("lives", 3) + lives).coerceIn(1, 9))
         return l
     }
 }
@@ -36,34 +36,17 @@ object Choices {
         else -> Choice(emoji, label, tone, "Врагов меньше, но путь длиннее", enemyCount = -1, enemySpeed = 0.85, goal = 1, bad = bad)
     }
 
-    /** Строка из JSON без «null»/«None»: пустое и отсутствующее поле дают "". */
-    private fun clean(o: JSONObject, k: String): String =
-        if (o.isNull(k)) "" else o.optString(k, "").trim().takeIf { !it.equals("null", true) && !it.equals("none", true) } ?: ""
-
-    private val keywords = setOf("calm", "bold", "treasure", "shield", "risk", "good", "neutral", "bad")
-
-    /** Фраза начала главы. Если нейросеть вместо неё прислала служебное слово (bold, calm...) или null, берём готовую. */
-    private fun toneFor(effect: String, tone: String): String =
-        if (tone.isNotBlank() && tone.lowercase() !in keywords) tone else when (effect) {
-            "bold" -> "Вперёд, смело!"
-            "treasure" -> "Вы ищете сокровища…"
-            "shield" -> "Вы идёте осторожно и бережёте силы."
-            "risk" -> "Была не была!"
-            else -> "Вы не торопитесь и смотрите по сторонам…"
-        }
-
-    private fun fromJson(o: JSONObject): Choice {
-        val effect = clean(o, "effect")
-        return byEffect(effect, clean(o, "emoji").ifBlank { "🙂" }, clean(o, "label"), toneFor(effect, clean(o, "tone")), clean(o, "fate") == "bad")
-    }
+    private fun fromJson(o: JSONObject) = byEffect(
+        o.optString("effect"), o.optString("emoji").ifBlank { "🙂" }, o.optString("label"), o.optString("tone"), o.optString("fate") == "bad",
+    )
 
     /** Развилка перед уровнем level: придумана нейросетью; если её нет в квесте, берём готовую пару. */
     fun forkFor(quest: JSONObject, level: Int): Fork {
         val f = quest.optJSONArray("forks")?.optJSONObject(level - 1)
         val a = f?.optJSONObject("a")
         val b = f?.optJSONObject("b")
-        if (f != null && a != null && b != null && clean(a, "label").isNotBlank() && clean(b, "label").isNotBlank()) {
-            return Fork(clean(f, "question").ifBlank { "Что делаем?" }, fromJson(a), fromJson(b))
+        if (f != null && a != null && b != null && a.optString("label").isNotBlank() && b.optString("label").isNotBlank()) {
+            return Fork(f.optString("question").ifBlank { "Что делаем?" }, fromJson(a), fromJson(b))
         }
         val p = pairFor(level)
         return Fork("Что делаем?", p[0], p[1])
@@ -99,11 +82,11 @@ object Endings {
         Ending("hero", "🏁", "Победа!", "Ты прошёл весь путь до конца."),
     )
 
-    /** bad: неудачные выборы. perfect: без поражений и потерянных жизней. close: поражения или бой на последней жизни. collector: брал сокровища. */
+    /** bad: неудачные выборы. perfect: без поражений и потерянных жизней и без «сокровищ» (иначе «Сборщик трофеев» было бы не открыть без ошибок). close: поражения или бой на последней жизни. collector: брал сокровища. */
     fun pick(fails: Int, livesLost: Int, closeCall: Boolean, bonusPicks: Int, badPicks: Int): Ending = all.first {
         when (it.key) {
             "bad" -> badPicks >= 2 || (badPicks >= 1 && (fails >= 2 || closeCall))
-            "perfect" -> fails == 0 && livesLost == 0 && badPicks == 0
+            "perfect" -> fails == 0 && livesLost == 0 && badPicks == 0 && bonusPicks == 0
             "close" -> fails >= 2 || closeCall
             "collector" -> bonusPicks >= 1
             else -> true
