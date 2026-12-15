@@ -21,7 +21,7 @@ import org.json.JSONObject
  * Панель ⚙️: легче/сложнее, отмена, правка текстом и голосом (текущего уровня), публикация, ремикс чужого квеста.
  * Одиночная игра (старый формат) читается как квест из одного уровня.
  */
-class GameActivity : AppCompatActivity() {
+class GameActivity : BaseActivity() {
 
     private lateinit var webView: WebView
     private lateinit var panel: View

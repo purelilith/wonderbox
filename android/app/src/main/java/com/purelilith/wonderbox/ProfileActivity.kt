@@ -13,7 +13,7 @@ import androidx.recyclerview.widget.RecyclerView
 import org.json.JSONObject
 
 /** Профиль: уровень и опыт, моя коллекция квестов, избранное, достижения. */
-class ProfileActivity : AppCompatActivity() {
+class ProfileActivity : BaseActivity() {
 
     private sealed class Row {
         class Game(val id: Int, val title: String, val hero: String, val levels: Int, val likes: Int, val saves: Int, val plays: Int, val author: String) : Row()

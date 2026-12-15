@@ -3,6 +3,7 @@ package com.purelilith.wonderbox
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Outline
 import android.text.SpannableString
@@ -25,6 +26,16 @@ object Ui {
         web.settings.mediaPlaybackRequiresUserGesture = false   // звуки игры с самого начала
         web.settings.allowContentAccess = false
         web.settings.blockNetworkLoads = true
+        web.settings.textZoom = 100                              // игра не зависит от размера шрифта в настройках телефона
+    }
+
+    /** Масштаб шрифта из настроек телефона держим в разумных рамках: огромный или крошечный шрифт не ломает вёрстку. */
+    fun clampFontScale(base: Context, min: Float = 0.85f, max: Float = 1.15f): Context {
+        val cur = base.resources.configuration.fontScale
+        val fixed = cur.coerceIn(min, max)
+        if (fixed == cur) return base
+        val cfg = Configuration(base.resources.configuration).apply { fontScale = fixed }
+        return base.createConfigurationContext(cfg)
     }
 
     fun dp(ctx: Context, v: Float): Int = (v * ctx.resources.displayMetrics.density).toInt()

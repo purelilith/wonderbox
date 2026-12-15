@@ -28,7 +28,7 @@ import kotlin.math.abs
  * Квест как лента: предыстория -> (свайп вверх) игра -> победа -> (свайп) предыстория -> игра ... -> итог.
  * Страницы открываются по мере прохождения, поэтому перескочить уровень нельзя.
  */
-class QuestActivity : AppCompatActivity() {
+class QuestActivity : BaseActivity() {
 
     private enum class T { STORY, GAME, ENDING }
     private class Page(val type: T, val level: Int)
@@ -463,7 +463,7 @@ class QuestActivity : AppCompatActivity() {
             title.setTextColor(theme.titleGold)
             val story = str(lvl, "story")
             baseText = if (p.level == 0) listOf(str(quest, "intro"), story).filter { it.isNotBlank() }.joinToString("\n\n") else story.ifBlank { "Что же будет дальше?" }
-            full = chosen[p.level]?.let { it.tone + "\n\n" + baseText } ?: baseText
+            full = chosen[p.level]?.let { withTone(it, baseText) } ?: baseText
             showChoice(p.level)
             text.setTextColor(theme.textPrimary)
             text.background = AppTheme.shape(theme.bgBar, theme.border, 1.5f, 22f, d)
@@ -473,6 +473,9 @@ class QuestActivity : AppCompatActivity() {
             val tint = Ui.parseColor(lvl.optString("background"), theme.border)
             glow.background = AppTheme.circle((tint and 0x00FFFFFF) or 0x33000000, Color.TRANSPARENT, 0.1f, d)
         }
+
+        private fun withTone(c: Choice, base: String) =
+            if (c.tone.isBlank() || c.tone.equals("null", true)) base else c.tone + "\n\n" + base
 
         /** Перед главой (кроме первой) просим выбрать действие; после выбора показываем, что изменилось. */
         private fun showChoice(level: Int) {
@@ -506,7 +509,7 @@ class QuestActivity : AppCompatActivity() {
             chosen[level] = c
             if (c.bonus) bonusPicks++
             if (c.bad) badPicks++
-            full = c.tone + "\n\n" + baseText
+            full = withTone(c, baseText)
             typing?.cancel(); typed = true
             text.text = full
             showChoice(level)

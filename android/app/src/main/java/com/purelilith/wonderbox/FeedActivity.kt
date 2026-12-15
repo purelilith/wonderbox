@@ -24,7 +24,7 @@ import kotlin.math.abs
  * (движок в демо-режиме), поверх короткая завлекалка от нейросети. Внизу автор, счётчики, лайк и избранное.
  * Нажал на карточку: квест открывается (QuestActivity).
  */
-class FeedActivity : AppCompatActivity() {
+class FeedActivity : BaseActivity() {
 
     class Item(
         val id: Int, val title: String, val teaser: String, val hero: String,

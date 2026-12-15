@@ -371,6 +371,19 @@ def coerce_level(l: dict, i: int = 0, title: str = "Моя игра", base: Opti
     }
 
 
+_FORK_KEYWORDS = {"calm", "bold", "treasure", "shield", "risk", "good", "neutral", "bad", "null", "none"}
+_DEFAULT_TONE = {"calm": "Вы не торопитесь и смотрите по сторонам…", "bold": "Вперёд, смело!",
+                 "treasure": "Вы ищете сокровища…", "shield": "Вы идёте осторожно и бережёте силы.", "risk": "Была не была!"}
+
+
+def _fork_tone(tone, effect) -> str:
+    """Фраза начала главы. Модель иногда присылает вместо неё служебное слово (bold, calm) или null: подставляем нормальную."""
+    t = cut(tone, 90)
+    if not t or t.lower() in _FORK_KEYWORDS:
+        return _DEFAULT_TONE.get(effect, _DEFAULT_TONE["calm"])
+    return t
+
+
 def coerce_forks(raw, n_levels: int) -> list:
     """Развилки от модели: оставляем только правильные, эффекты только из списка. Лишнее отбрасываем."""
     out = []
@@ -381,10 +394,10 @@ def coerce_forks(raw, n_levels: int) -> list:
         for k in ("a", "b"):
             o = f.get(k) if isinstance(f.get(k), dict) else {}
             label = cut(o.get("label"), 40)
-            if not label:
+            if not label or label.lower() in ("null", "none"):
                 break
             opts.append({
-                "emoji": first_emoji(o.get("emoji"), "🙂"), "label": label, "tone": cut(o.get("tone"), 90),
+                "emoji": first_emoji(o.get("emoji"), "🙂"), "label": label, "tone": _fork_tone(o.get("tone"), o.get("effect")),
                 "effect": o.get("effect") if o.get("effect") in ("calm", "bold", "treasure", "shield", "risk") else "calm",
                 "fate": o.get("fate") if o.get("fate") in ("good", "neutral", "bad") else "neutral",
             })

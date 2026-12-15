@@ -14,7 +14,7 @@ import android.widget.TextView
 import org.json.JSONObject
 import androidx.appcompat.app.AppCompatActivity
 
-class DrawActivity : AppCompatActivity() {
+class DrawActivity : BaseActivity() {
 
     /** Что можно нарисовать: ключ для игры, подпись вкладки и объяснение для ребёнка. */
     private class Part(val key: String, val tab: String, val title: String, val hint: String)

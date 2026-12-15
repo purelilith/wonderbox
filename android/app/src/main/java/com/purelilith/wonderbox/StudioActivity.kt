@@ -21,7 +21,7 @@ import org.json.JSONObject
  * Картинка в заголовке: res/drawable-nodpi/ic_studio.png (замени файл, и она поменяется).
  * Картинка микрофона: res/drawable-nodpi/ic_mic.png (та же, что на главном экране).
  */
-class StudioActivity : AppCompatActivity() {
+class StudioActivity : BaseActivity() {
 
     private val t by lazy { AppTheme.current(this) }
     private val d by lazy { resources.displayMetrics.density }

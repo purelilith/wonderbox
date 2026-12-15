@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
@@ -16,8 +17,9 @@
         android:layout_height="match_parent"
         android:gravity="center_horizontal"
         android:orientation="vertical"
-        android:paddingHorizontal="28dp"
-        android:paddingTop="84dp">
+        android:paddingHorizontal="24dp"
+        android:paddingTop="76dp"
+        android:paddingBottom="112dp">
 
         <TextView
             android:id="@+id/chapterChip"
@@ -32,26 +34,37 @@
             android:id="@+id/heroEmoji"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:textSize="104sp" />
+            android:layout_marginTop="12dp"
+            android:includeFontPadding="false"
+            android:textSize="88dp" />
 
         <TextView
             android:id="@+id/storyTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="12dp"
             android:gravity="center"
+            android:maxLines="3"
             android:textSize="28sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+            app:autoSizeMaxTextSize="28sp"
+            app:autoSizeMinTextSize="18sp"
+            app:autoSizeStepGranularity="1sp"
+            app:autoSizeTextType="uniform" />
 
         <TextView
             android:id="@+id/storyText"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_height="0dp"
+            android:layout_marginTop="12dp"
+            android:layout_weight="1"
             android:gravity="center"
             android:lineSpacingMultiplier="1.15"
-            android:textSize="20sp" />
+            android:textSize="20sp"
+            app:autoSizeMaxTextSize="20sp"
+            app:autoSizeMinTextSize="12sp"
+            app:autoSizeStepGranularity="1sp"
+            app:autoSizeTextType="uniform" />
 
         <!-- Развилка: появляется перед главой, пока не выбран вариант -->
         <LinearLayout
@@ -76,7 +89,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:minHeight="64dp"
+                android:minHeight="56dp"
                 android:gravity="center"
                 android:padding="12dp"
                 android:textSize="17sp"
@@ -87,7 +100,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:minHeight="64dp"
+                android:minHeight="56dp"
                 android:gravity="center"
                 android:padding="12dp"
                 android:textSize="17sp"

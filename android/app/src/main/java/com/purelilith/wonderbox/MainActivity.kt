@@ -22,7 +22,7 @@ import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
 import org.json.JSONObject
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : BaseActivity() {
 
     private lateinit var rootLayout: View                   // экран целиком (цвет фона)
     private lateinit var topHudBar: LinearLayout

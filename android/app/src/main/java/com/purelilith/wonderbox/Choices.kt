@@ -36,17 +36,34 @@ object Choices {
         else -> Choice(emoji, label, tone, "Врагов меньше, но путь длиннее", enemyCount = -1, enemySpeed = 0.85, goal = 1, bad = bad)
     }
 
-    private fun fromJson(o: JSONObject) = byEffect(
-        o.optString("effect"), o.optString("emoji").ifBlank { "🙂" }, o.optString("label"), o.optString("tone"), o.optString("fate") == "bad",
-    )
+    /** Строка из JSON без «null»/«None»: пустое и отсутствующее поле дают "". */
+    private fun clean(o: JSONObject, k: String): String =
+        if (o.isNull(k)) "" else o.optString(k, "").trim().takeIf { !it.equals("null", true) && !it.equals("none", true) } ?: ""
+
+    private val keywords = setOf("calm", "bold", "treasure", "shield", "risk", "good", "neutral", "bad")
+
+    /** Фраза начала главы. Если нейросеть вместо неё прислала служебное слово (bold, calm...) или null, берём готовую. */
+    private fun toneFor(effect: String, tone: String): String =
+        if (tone.isNotBlank() && tone.lowercase() !in keywords) tone else when (effect) {
+            "bold" -> "Вперёд, смело!"
+            "treasure" -> "Вы ищете сокровища…"
+            "shield" -> "Вы идёте осторожно и бережёте силы."
+            "risk" -> "Была не была!"
+            else -> "Вы не торопитесь и смотрите по сторонам…"
+        }
+
+    private fun fromJson(o: JSONObject): Choice {
+        val effect = clean(o, "effect")
+        return byEffect(effect, clean(o, "emoji").ifBlank { "🙂" }, clean(o, "label"), toneFor(effect, clean(o, "tone")), clean(o, "fate") == "bad")
+    }
 
     /** Развилка перед уровнем level: придумана нейросетью; если её нет в квесте, берём готовую пару. */
     fun forkFor(quest: JSONObject, level: Int): Fork {
         val f = quest.optJSONArray("forks")?.optJSONObject(level - 1)
         val a = f?.optJSONObject("a")
         val b = f?.optJSONObject("b")
-        if (f != null && a != null && b != null && a.optString("label").isNotBlank() && b.optString("label").isNotBlank()) {
-            return Fork(f.optString("question").ifBlank { "Что делаем?" }, fromJson(a), fromJson(b))
+        if (f != null && a != null && b != null && clean(a, "label").isNotBlank() && clean(b, "label").isNotBlank()) {
+            return Fork(clean(f, "question").ifBlank { "Что делаем?" }, fromJson(a), fromJson(b))
         }
         val p = pairFor(level)
         return Fork("Что делаем?", p[0], p[1])
